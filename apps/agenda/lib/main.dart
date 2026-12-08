@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/armazon.dart';
+import 'src/widget_ios.dart';
 
 export 'src/armazon.dart' show Seccion;
 
@@ -22,7 +23,7 @@ class AppAgenda extends StatefulWidget {
 
 class _AppAgendaState extends State<AppAgenda> {
   late final _router = GoRouter(routes: [
-    GoRoute(path: '/', builder: (context, state) => Armazon(inicial: widget.inicial)),
+    GoRoute(path: '/', builder: (context, state) => PublicadorWidget(child: Armazon(inicial: widget.inicial))),
   ]);
 
   @override
