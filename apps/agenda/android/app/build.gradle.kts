@@ -14,7 +14,7 @@ val clave = Properties().apply {
 
 android {
     namespace = "com.misapps.agenda"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
