@@ -282,42 +282,17 @@ class _BarraSecciones extends StatelessWidget {
   }
 }
 
-/// Marca de la app: tres franjas de mayor a menor (una por sección) sobre el acento. Dibujo propio.
+/// Marca de la app: el mismo icono (dibujo propio) con esquinas redondeadas.
 class MarcaAgenda extends StatelessWidget {
   const MarcaAgenda({super.key, this.tamano = 32});
 
   final double tamano;
 
   @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: tamano,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Acentos.claro,
-            borderRadius: BorderRadius.circular(tamano * 0.28),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(tamano * 0.24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final (f, a) in [(1.0, 1.0), (0.75, 0.8), (0.5, 0.6)])
-                  FractionallySizedBox(
-                    widthFactor: f,
-                    child: Container(
-                      height: tamano * 0.1,
-                      decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: a), borderRadius: BorderRadius.circular(tamano)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(tamano * 0.24),
+          child: Image.asset('assets/icono.png', width: tamano, height: tamano, filterQuality: FilterQuality.medium),
         ),
-      ),
-    );
-  }
+      );
 }
