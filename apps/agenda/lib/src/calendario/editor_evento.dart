@@ -3,6 +3,7 @@ import 'package:diseno/diseno.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../repeticion_ui.dart';
 import 'calendarios.dart' show crearCalendario;
 import 'comun.dart';
 
@@ -10,18 +11,43 @@ import 'comun.dart';
 Future<void> nuevoEvento(BuildContext context, Fecha dia, {int? minutos}) =>
     mostrarPanel<void>(context, builder: (_) => EditorEvento(dia: dia, minutos: minutos));
 
-Future<void> abrirEvento(BuildContext context, WidgetRef ref, String id) async {
+Future<void> abrirEvento(BuildContext context, WidgetRef ref, String id, {Fecha? dia}) async {
   final e = await ref.read(eventosRepoProvider).obtener(id);
   if (e == null || !context.mounted) return;
-  await mostrarPanel<void>(context, builder: (_) => EditorEvento(evento: e));
+  final serie = Repeticion.de(e.repeat) != Repeticion.ninguna;
+  await mostrarPanel<void>(context, builder: (_) => EditorEvento(evento: e, ocurrencia: serie ? dia : null));
 }
 
+/// Abre la repetición concreta que se ha tocado (o la ficha de un festivo).
+Future<void> abrirOcurrencia(BuildContext context, WidgetRef ref, Ocurrencia o) {
+  if (esDiaEspecial(o.evento)) return verDiaEspecial(context, o.evento);
+  return abrirEvento(context, ref, o.evento.id, dia: o.dia);
+}
+
+/// Ficha de un festivo o día importante (vienen con la app y no se editan).
+Future<void> verDiaEspecial(BuildContext context, Event e) => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(e.title),
+        content: Text(
+          '${fechaLarga(Fecha.parse(e.startDate)!)}\n\n'
+          '${e.calendarId == idFestivos ? 'Festivo (España, Comunidad de Madrid o Madrid capital).' : 'Día importante.'} '
+          'Puedes ocultarlos en Calendarios.',
+        ),
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cerrar'))],
+      ),
+    );
+
 class EditorEvento extends ConsumerStatefulWidget {
-  const EditorEvento({super.key, this.evento, this.dia, this.minutos});
+  const EditorEvento({super.key, this.evento, this.dia, this.minutos, this.ocurrencia});
 
   final Event? evento;
   final Fecha? dia;
   final int? minutos;
+
+  /// Repetición concreta que se abrió (solo en eventos repetidos): se muestra con sus fechas
+  /// y al guardar o eliminar se pregunta si es solo esta, desde esta o toda la serie.
+  final Fecha? ocurrencia;
 
   @override
   ConsumerState<EditorEvento> createState() => _EditorEventoState();
@@ -38,6 +64,7 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
   late int _mIni; // minutos desde 00:00
   late int _mFin;
   late Repeticion _rep;
+  Fecha? _hasta;
   late int? _aviso;
   bool _alarma = false;
   late int _color;
@@ -47,6 +74,13 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
 
   Event? get e => widget.evento;
   bool get _nuevo => e == null;
+
+  /// Días entre el inicio de la serie y la repetición abierta (0 si no es una serie).
+  int _desfase = 0;
+  String _firmaInicial = '';
+
+  /// Se abrió una repetición concreta de una serie.
+  bool get _serie => !_nuevo && widget.ocurrencia != null && Repeticion.de(e!.repeat) != Repeticion.ninguna;
 
   @override
   void initState() {
@@ -79,37 +113,69 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
         _mFin = minutosDelDia(ev.endAt!);
       }
       _rep = Repeticion.de(ev.repeat);
+      _hasta = Fecha.parse(ev.repeatUntil);
       _aviso = ev.alertMinutes;
       _alarma = ev.alarm;
       _color = ev.color;
       _cal = ev.calendarId;
+      final oc = widget.ocurrencia;
+      if (_serie && oc != null) {
+        _desfase = RepoEventos.anclaDe(ev).diasHasta(oc);
+        _fIni = _fIni.sumarDias(_desfase);
+        _fFin = _fFin.sumarDias(_desfase);
+      }
     }
+    _firmaInicial = _firma;
   }
+
+  /// Todo lo editable, para saber si algo ha cambiado.
+  String get _firma => [
+        _titulo.text.trim(), _lugar.text, _notas.text, _todoElDia, _fIni.iso, _fFin.iso,
+        if (!_todoElDia) ...[_mIni, _mFin], _rep.codigo, _hasta?.iso, _aviso, _aviso != null && _alarma, _color, _cal,
+      ].join('\u0001');
 
   DateTime get _inicio => _fIni.aLas(_mIni ~/ 60, _mIni % 60);
   DateTime get _fin => _fFin.aLas(_mFin ~/ 60, _mFin % 60);
 
-  bool get _cambiado {
-    final ev = e;
-    if (ev == null) return true;
-    return _titulo.text.trim() != ev.title ||
-        _lugar.text != ev.location ||
-        _notas.text != ev.notes ||
-        _todoElDia != ev.allDay ||
-        (_todoElDia
-            ? (_fIni.iso != ev.startDate || _fFin.iso != ev.endDate)
-            : (_inicio != ev.startAt || _fin != ev.endAt)) ||
-        _rep.codigo != ev.repeat ||
-        _aviso != ev.alertMinutes ||
-        (_aviso != null && _alarma) != ev.alarm ||
-        _color != ev.color ||
-        _cal != ev.calendarId;
-  }
+  bool get _cambiado => _nuevo || _firma != _firmaInicial;
 
-  Future<void> _guardar() async {
+  /// Crea un evento con lo que hay en el panel (en las fechas que se ven).
+  Future<String> _crearConLoVisible(String t, {required Repeticion repeticion, Fecha? hasta}) => _repo.crear(
+        titulo: t,
+        todoElDia: _todoElDia,
+        inicio: _inicio,
+        fin: _fin,
+        fechaInicio: _fIni,
+        fechaFin: _fFin,
+        lugar: _lugar.text.trim(),
+        notas: _notas.text,
+        color: _color,
+        repeticion: repeticion,
+        repetirHasta: hasta,
+        avisoMinutos: _aviso,
+        alarma: _aviso != null && _alarma,
+        calendario: _cal,
+      );
+
+  Future<void> _guardar({Alcance alcance = Alcance.todos}) async {
     if (_guardado || _borrado) return;
     _guardado = true;
     final t = _titulo.text.trim();
+    if (!_nuevo && _cambiado && _serie && alcance != Alcance.todos) {
+      final dia = widget.ocurrencia!;
+      final titulo = t.isEmpty ? e!.title : t;
+      if (alcance == Alcance.soloEste) {
+        await _repo.quitarOcurrencia(e!.id, dia);
+        await _crearConLoVisible(titulo, repeticion: Repeticion.ninguna);
+        return;
+      }
+      if (_desfase > 0) {
+        await _repo.terminarAntesDe(e!.id, dia);
+        await _crearConLoVisible(titulo, repeticion: _rep, hasta: _hasta);
+        return;
+      }
+      // Desde la primera repetición = toda la serie.
+    }
     if (_nuevo) {
       if (t.isEmpty) return;
       await _repo.crear(
@@ -123,29 +189,73 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
         notas: _notas.text,
         color: _color,
         repeticion: _rep,
+        repetirHasta: _hasta,
         avisoMinutos: _aviso,
         alarma: _aviso != null && _alarma,
         calendario: _cal,
       );
       await ref.read(prefsCalendariosProvider.notifier).usar(_cal);
     } else if (_cambiado) {
+      // Toda la serie: las fechas que se ven son las de la repetición abierta; se vuelve al inicio de la serie.
+      final d = Duration(days: _desfase);
       await _repo.editar(
         e!.id,
         titulo: t.isEmpty ? e!.title : t,
         todoElDia: _todoElDia,
-        inicio: _inicio,
-        fin: _fin,
-        fechaInicio: _fIni,
-        fechaFin: _fFin,
+        inicio: _inicio.subtract(d),
+        fin: _fin.subtract(d),
+        fechaInicio: _fIni.sumarDias(-_desfase),
+        fechaFin: _fFin.sumarDias(-_desfase),
         lugar: _lugar.text.trim(),
         notas: _notas.text,
         color: _color,
         repeticion: _rep,
+        repetirHasta: _hasta,
         avisoMinutos: _aviso,
         alarma: _aviso != null && _alarma,
         calendario: _cal,
       );
     }
+  }
+
+  Future<void> _eliminar() async {
+    final nav = Navigator.of(context);
+    final avisos = ScaffoldMessenger.maybeOf(context);
+    var alcance = Alcance.todos;
+    if (_serie) {
+      final a = await preguntarAlcance(context, borrar: true);
+      if (a == null) return;
+      alcance = a;
+    }
+    _borrado = true;
+    final dia = widget.ocurrencia;
+    switch (alcance) {
+      case Alcance.soloEste:
+        await _repo.quitarOcurrencia(e!.id, dia!);
+      case Alcance.siguientes:
+        await _repo.terminarAntesDe(e!.id, dia!);
+      case Alcance.todos:
+        await _repo.borrar(e!.id);
+    }
+    nav.pop();
+    if (alcance == Alcance.todos || (alcance == Alcance.siguientes && _desfase == 0)) {
+      avisos?.showSnackBar(SnackBar(
+        content: const Text('Evento movido a Eliminados recientemente'),
+        action: SnackBarAction(label: 'Deshacer', onPressed: () => _repo.restaurar(e!.id)),
+      ));
+    }
+  }
+
+  Future<void> _hecho() async {
+    final nav = Navigator.of(context);
+    var alcance = Alcance.todos;
+    if (_serie && _cambiado) {
+      final a = await preguntarAlcance(context, borrar: false);
+      if (a == null) return;
+      alcance = a;
+    }
+    await _guardar(alcance: alcance);
+    nav.pop();
   }
 
   /// Los eventos existentes se guardan al cerrar el panel de cualquier forma.
@@ -323,13 +433,32 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
             fila(
               LucideIcons.repeat,
               'Repetir',
-              desplegable<Repeticion>(
-                valor: _rep,
-                opciones: Repeticion.values,
-                texto: (x) => x.texto,
-                onChanged: (v) => setState(() => _rep = v ?? Repeticion.ninguna),
-              ),
+              SelectorRepeticion(valor: _rep, inicio: _fIni, onChanged: (v) => setState(() => _rep = v)),
             ),
+            if (_rep != Repeticion.ninguna)
+              fila(
+                LucideIcons.calendarX,
+                'Repetir hasta',
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: TextButton(
+                      key: const ValueKey('fin-repeticion'),
+                      onPressed: () async {
+                        final n = await _pedirFecha(_hasta ?? _fIni.sumarMeses(1));
+                        if (n != null) setState(() => _hasta = n < _fIni ? _fIni : n);
+                      },
+                      child: Text(_hasta == null ? 'Nunca' : fechaCorta(_hasta!),
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                  if (_hasta != null)
+                    BotonIcono(
+                        icono: LucideIcons.x,
+                        ayuda: 'Sin fin',
+                        color: p.secundario,
+                        onPressed: () => setState(() => _hasta = null)),
+                ]),
+              ),
             fila(
               LucideIcons.bell,
               'Aviso',
@@ -410,10 +539,10 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
               style: Tipo.texto.copyWith(color: p.texto),
               decoration: const InputDecoration(hintText: 'Notas'),
             ),
-            if (!_nuevo && _rep != Repeticion.ninguna)
+            if (_serie)
               Padding(
                 padding: const EdgeInsets.only(top: Esp.x2),
-                child: Text('Los cambios se aplican a todas las repeticiones.',
+                child: Text('Al pulsar Hecho eliges si el cambio es solo para este día o para toda la serie.',
                     style: Tipo.secundario.copyWith(color: p.secundario)),
               ),
           ]),
@@ -432,24 +561,13 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
                 style: TextButton.styleFrom(foregroundColor: rojo),
                 icon: const Icon(LucideIcons.trash2, size: 18),
                 label: const Text('Eliminar'),
-                onPressed: () async {
-                  final nav = Navigator.of(context);
-                  _borrado = true;
-                  await _repo.borrar(e!.id);
-                  nav.pop();
-                },
+                onPressed: _eliminar,
               ),
             const Spacer(),
             ValueListenableBuilder(
               valueListenable: _titulo,
               builder: (context, v, _) => FilledButton(
-                onPressed: _nuevo && v.text.trim().isEmpty
-                    ? null
-                    : () async {
-                        final nav = Navigator.of(context);
-                        await _guardar();
-                        nav.pop();
-                      },
+                onPressed: _nuevo && v.text.trim().isEmpty ? null : _hecho,
                 child: Text(_nuevo ? 'Añadir' : 'Hecho'),
               ),
             ),

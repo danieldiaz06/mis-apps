@@ -178,7 +178,7 @@ class _Celda extends ConsumerWidget {
                 data: Arrastre.evento(o.evento.id, dia),
                 feedback: _Fantasma(texto: o.evento.title, color: color),
                 childWhenDragging: Opacity(opacity: 0.3, child: chip),
-                child: GestureDetector(onTap: () => abrirEvento(context, ref, o.evento.id), child: chip),
+                child: GestureDetector(onTap: () => abrirOcurrencia(context, ref, o), child: chip),
               ));
             }
             for (final r in recordatorios) {

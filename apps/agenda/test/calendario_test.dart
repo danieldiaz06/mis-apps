@@ -52,7 +52,7 @@ void main() {
   test('reparto de eventos solapados en columnas', () {
     final hoy = Tiempo.hoy();
     Event ev(String id, int h1, int m1, int h2, int m2) => Event(
-        id: id, title: id, location: '', notes: '', color: 0, allDay: false, repeat: 'none', alarm: false,
+        id: id, title: id, location: '', notes: '', color: 0, allDay: false, repeat: 'none', alarm: false, excludedDates: '',
         startAt: hoy.aLas(h1, m1), endAt: hoy.aLas(h2, m2),
         createdAt: DateTime.utc(2026), updatedAt: DateTime.utc(2026), dirty: false, rev: 0);
     final ocs = RepoEventos.expandir([ev('a', 14, 0, 15, 30), ev('b', 14, 30, 15, 0), ev('c', 16, 0, 17, 0)], hoy, hoy);

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'calendario/comun.dart' show colorEvento, rangoHoras;
-import 'calendario/editor_evento.dart' show abrirEvento, nuevoEvento;
+import 'calendario/editor_evento.dart' show abrirOcurrencia, nuevoEvento;
 import 'notas/inicio.dart' show notaPedidaProvider;
 import 'notas/markdown.dart' show vistaPrevia;
 import 'recordatorios/editor.dart' show abrirEditor;
@@ -94,7 +94,7 @@ class _InicioHoyState extends ConsumerState<InicioHoy> {
       vacio: const _VacioBloque(icono: LucideIcons.calendarDays, texto: 'Nada en el calendario hoy.'),
       hijos: [
         for (final o in ocurrencias)
-          _FilaEvento(o: o, ahora: ahora, onTap: () => abrirEvento(context, ref, o.evento.id)),
+          _FilaEvento(o: o, ahora: ahora, onTap: () => abrirOcurrencia(context, ref, o)),
       ],
     );
 

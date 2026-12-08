@@ -299,7 +299,7 @@ class _LateralState extends ConsumerState<_Lateral> {
             ),
           for (final o in ocsDia)
             InkWell(
-              onTap: () => abrirEvento(context, ref, o.evento.id),
+              onTap: () => abrirOcurrencia(context, ref, o),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: tactil),
                 child: Padding(

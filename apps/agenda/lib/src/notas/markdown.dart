@@ -117,8 +117,18 @@ bool _dentroDeCodigo(String t, int offsetLinea) {
 List<String> enlacesANotas(String md) =>
     {for (final m in _reEnlaceNota.allMatches(md)) m.group(1)!.trim()}.where((s) => s.isNotEmpty).toList();
 
-/// Direcciones web del texto (incluidas las de [texto](url)).
-List<String> direccionesWeb(String md) => {for (final m in _reUrl.allMatches(md)) m.group(0)!}.toList();
+final _reImagen = RegExp(r'!\[([^\]\n]*)\]\((https?://[^\s)]+)\)');
+
+/// Imágenes de internet del texto: ![descripción](https://…). Se muestran dentro de la nota.
+List<(String, String)> imagenesDe(String md) => {
+      for (final m in _reImagen.allMatches(md)) m.group(2)!: m.group(1)!.trim(),
+    }.entries.map((e) => (e.value, e.key)).toList();
+
+/// Direcciones web del texto (incluidas las de [texto](url)), sin las de las imágenes.
+List<String> direccionesWeb(String md) {
+  final imgs = {for (final (_, u) in imagenesDe(md)) u};
+  return {for (final m in _reUrl.allMatches(md)) m.group(0)!}.where((u) => !imgs.contains(u)).toList();
+}
 
 /// Texto plano para la vista previa en la lista.
 String vistaPrevia(String md, {int max = 140}) {

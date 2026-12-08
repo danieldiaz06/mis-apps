@@ -152,12 +152,12 @@ void main() {
       final n = await abrirMovil(tester);
       await tester.drag(find.text('Comprar pan'), const Offset(-330, 0));
       await asentar(tester, vueltas: 6);
-      expect((await buscar(tester, n, 'Comprar pan'))!.deletedAt, isNotNull);
+      expect((await buscar(tester, n, 'Comprar pan'))!.trashedAt, isNotNull);
       expect(find.text('Comprar pan'), findsNothing);
       expect(find.text('Recordatorio eliminado'), findsOneWidget);
       await tester.tap(find.text('Deshacer'));
       await asentar(tester);
-      expect((await buscar(tester, n, 'Comprar pan'))!.deletedAt, isNull);
+      expect((await buscar(tester, n, 'Comprar pan'))!.trashedAt, isNull);
       expect(find.text('Comprar pan'), findsOneWidget);
       sinErrores(tester);
     });

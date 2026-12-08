@@ -281,6 +281,7 @@ class EditorNotaState extends ConsumerState<EditorNota> {
     if (!_cargada) return const SizedBox.shrink();
     final enlaces = enlacesANotas(_cuerpo.text);
     final webs = direccionesWeb(_cuerpo.text);
+    final imagenes = imagenesDe(_cuerpo.text);
 
     final cuerpo = TextField(
       key: const ValueKey('cuerpo'),
@@ -367,6 +368,43 @@ class EditorNotaState extends ConsumerState<EditorNota> {
                           child: Text(_textoEditada(_editada!), style: Tipo.secundario.copyWith(color: p.secundario)),
                         ),
                       CallbackShortcuts(bindings: teclasMenu, child: cuerpo),
+                      for (final (desc, url) in imagenes)
+                        Padding(
+                          key: ValueKey('imagen-$url'),
+                          padding: const EdgeInsets.only(top: Esp.x4),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(radio),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxHeight: 420),
+                                child: GestureDetector(
+                                  onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+                                  child: Image.network(
+                                    url,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, _, _) => Container(
+                                      padding: const EdgeInsets.all(Esp.x3),
+                                      color: p.linea.withValues(alpha: 0.3),
+                                      child: Row(children: [
+                                        Icon(LucideIcons.imageOff, size: 18, color: p.secundario),
+                                        const SizedBox(width: Esp.x2),
+                                        Expanded(
+                                          child: Text('No se pudo cargar la imagen',
+                                              style: Tipo.secundario.copyWith(color: p.secundario)),
+                                        ),
+                                      ]),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (desc.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: Esp.x1),
+                                child: Text(desc, style: Tipo.secundario.copyWith(color: p.secundario)),
+                              ),
+                          ]),
+                        ),
                       if (enlaces.isNotEmpty || webs.isNotEmpty) ...[
                         const SizedBox(height: Esp.x6),
                         Divider(color: p.linea),

@@ -54,6 +54,8 @@ La agenda tiene un conector MCP: tu asistente puede ver y cambiar eventos, recor
 2. En Claude, en el PC (app de escritorio o claude.ai): **Ajustes › Conectores › Añadir conector personalizado**, pega el enlace y guarda.
 3. Listo: el conector queda en tu cuenta de Claude y funciona también en la app de Claude del iPhone (actívalo en el chat con el botón de herramientas si no aparece). También puedes añadirlo desde el iPhone: Claude › Ajustes › Conectores › «+». (La sección «En este dispositivo › Calendario» de Claude es para el Calendario de Apple, no para Agenda.)
 
+Puede hacer lo mismo que la app: repeticiones de un solo día o de la serie, días concretos y anuales, papelera (ver y restaurar), calendarios, listas y carpetas, notas con formato e imágenes, y ve los festivos y días importantes.
+
 Quien tenga el enlace puede cambiar tu agenda: no lo compartas. Desde la misma ventana de la app ves cuándo se usó cada enlace y puedes desactivarlo.
 
 ## Desarrollo

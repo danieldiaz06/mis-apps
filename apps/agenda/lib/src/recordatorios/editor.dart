@@ -3,6 +3,7 @@ import 'package:diseno/diseno.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../repeticion_ui.dart';
 import 'comun.dart';
 import 'fila.dart';
 
@@ -243,13 +244,7 @@ class _EditorRecordatorioState extends ConsumerState<EditorRecordatorio> {
               fila(
                 LucideIcons.repeat,
                 'Repetir',
-                DropdownButton<Repeticion>(
-                  value: _rep,
-                  underline: const SizedBox.shrink(),
-                  borderRadius: BorderRadius.circular(radio),
-                  items: [for (final x in Repeticion.values) DropdownMenuItem(value: x, child: Text(x.texto))],
-                  onChanged: (v) => setState(() => _rep = v ?? Repeticion.ninguna),
-                ),
+                SelectorRepeticion(valor: _rep, inicio: _fecha, onChanged: (v) => setState(() => _rep = v)),
               ),
               if (_hora != null) ...[
                 fila(

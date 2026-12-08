@@ -101,9 +101,40 @@ export function diaSemana(fecha: string): string {
   return DIAS[new Date(fecha + "T12:00:00Z").getUTCDay()];
 }
 
-export type Repeticion = "none" | "daily" | "weekly" | "monthly";
+/** 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'weekly:1,3' (1 = lunes … 7 = domingo). */
+export type Repeticion = string;
+
+/** Día de la semana ISO: 1 = lunes … 7 = domingo. */
+export function diaIso(fecha: string): number {
+  const d = new Date(fecha + "T12:00:00Z").getUTCDay();
+  return d === 0 ? 7 : d;
+}
+
+/** Días de la semana de una repetición «weekly:1,3», o null si no es de ese tipo. */
+export function diasDe(r: Repeticion): number[] | null {
+  if (!r.startsWith("weekly:")) return null;
+  const l = [...new Set(r.slice(7).split(",").map(Number).filter((x) => x >= 1 && x <= 7))].sort();
+  return l.length > 1 ? l : null;
+}
+
+/** Normaliza: «weekly:» con un solo día es «weekly». */
+export function normalizar(r: Repeticion): Repeticion {
+  if (!r.startsWith("weekly:")) return r;
+  const d = diasDe(r);
+  return d ? `weekly:${d.join(",")}` : "weekly";
+}
 
 export function ocurrencia(ancla: string, r: Repeticion, n: number): string {
+  const dias = diasDe(r);
+  if (dias) {
+    let f = ancla;
+    let i = dias.includes(diaIso(ancla)) ? 0 : -1;
+    while (i < n) {
+      f = siguienteDiaDe(f, dias);
+      i++;
+    }
+    return f;
+  }
   switch (r) {
     case "daily":
       return sumarDias(ancla, n);
@@ -111,42 +142,71 @@ export function ocurrencia(ancla: string, r: Repeticion, n: number): string {
       return sumarDias(ancla, 7 * n);
     case "monthly":
       return sumarMeses(ancla, n, +ancla.slice(8, 10));
+    case "yearly":
+      return sumarMeses(ancla, 12 * n, +ancla.slice(8, 10));
     default:
       return ancla;
   }
 }
 
-/** Fechas de inicio de las repeticiones que tocan [desde, hasta] (inclusive). */
+function siguienteDiaDe(f: string, dias: number[]): string {
+  let x = sumarDias(f, 1);
+  while (!dias.includes(diaIso(x))) x = sumarDias(x, 1);
+  return x;
+}
+
+/** Días quitados de una serie ("AAAA-MM-DD,AAAA-MM-DD"). */
+export function excluidasDe(t: unknown): Set<string> {
+  return new Set(String(t ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+}
+
+/**
+ * Fechas de inicio de las repeticiones que tocan [desde, hasta] (inclusive).
+ * [limite]: último día en que puede empezar una repetición; [excluidas]: días quitados de la serie.
+ */
 export function ocurrenciasEnRango(
   ancla: string,
   r: Repeticion,
   desde: string,
   hasta: string,
   duracionDias = 0,
+  limite: string | null = null,
+  excluidas: Set<string> = new Set(),
 ): string[] {
   const res: string[] = [];
-  if (r === "none") {
-    if (ancla <= hasta && sumarDias(ancla, duracionDias) >= desde) res.push(ancla);
+  if (limite && limite < hasta) hasta = limite;
+  const vale = (f: string) => sumarDias(f, duracionDias) >= desde && !excluidas.has(f);
+  if (r === "none" || !r) {
+    if (ancla <= hasta && vale(ancla)) res.push(ancla);
+    return res;
+  }
+  const dias = diasDe(r);
+  if (dias) {
+    let f = sumarDias(desde, -duracionDias);
+    if (f < ancla) f = ancla;
+    for (; f <= hasta; f = sumarDias(f, 1)) if (dias.includes(diaIso(f)) && vale(f)) res.push(f);
     return res;
   }
   const ini = sumarDias(desde, -duracionDias);
   let n = 0;
   if (ini > ancla) {
-    const dias = diasEntre(ancla, ini);
-    n = r === "daily" ? dias - 1 : r === "weekly" ? Math.floor(dias / 7) - 1 : Math.floor(dias / 31) - 1;
+    const d = diasEntre(ancla, ini);
+    n = r === "daily" ? d - 1 : r === "weekly" ? Math.floor(d / 7) - 1 : r === "yearly" ? Math.floor(d / 366) - 1 : Math.floor(d / 31) - 1;
     if (n < 0) n = 0;
   }
   for (let i = 0; i < 5000; i++, n++) {
     const f = ocurrencia(ancla, r, n);
     if (f > hasta) break;
-    if (sumarDias(f, duracionDias) >= desde) res.push(f);
+    if (vale(f)) res.push(f);
   }
   return res;
 }
 
 /** Siguiente repetición estrictamente posterior a [actual]. */
 export function siguiente(ancla: string, r: Repeticion, actual: string): string | null {
-  if (r === "none") return null;
+  if (r === "none" || !r) return null;
+  const dias = diasDe(r);
+  if (dias) return siguienteDiaDe(actual < ancla ? sumarDias(ancla, -1) : actual, dias);
   for (let n = 1; n < 100000; n++) {
     const f = ocurrencia(ancla, r, n);
     if (f > actual) return f;

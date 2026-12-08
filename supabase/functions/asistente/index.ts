@@ -18,6 +18,9 @@ const INSTRUCCIONES =
   "Todas las horas son de Madrid (Europe/Madrid) y se escriben AAAA-MM-DDTHH:MM. " +
   "Para fechas relativas («mañana», «el viernes») usa la fecha de hoy que devuelve ver_agenda. " +
   "Antes de editar o borrar, localiza el elemento con ver_agenda, ver_recordatorios, ver_notas o buscar para obtener su id. " +
+  "En eventos repetidos puedes cambiar o borrar solo una repetición, desde una en adelante o toda la serie (alcance + fecha). " +
+  "Lo que se borra va a la papelera durante 30 días (ver_papelera, restaurar). " +
+  "Las notas admiten Markdown e imágenes de internet. ver_agenda incluye los festivos de Madrid y días importantes. " +
   "Los cambios aparecen en las apps del usuario en unos segundos.";
 
 const bd = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -81,7 +84,7 @@ async function atender(p: Peticion, agenda: Agenda): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSIONES.includes(pedida) ? pedida : VERSIONES[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "agenda", title: "Agenda", version: "1.0.0" },
+        serverInfo: { name: "agenda", title: "Agenda", version: "1.1.0" },
         instructions: INSTRUCCIONES,
       });
     }

@@ -3,6 +3,7 @@ import 'package:diseno/diseno.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../papelera.dart';
 import 'comun.dart';
 import 'editor.dart';
 import 'fila.dart';
@@ -189,6 +190,13 @@ class _InicioRecordatoriosState extends ConsumerState<InicioRecordatorios> {
             ),
           if (listas.isNotEmpty)
             FilaLateral(titulo: 'Nueva lista', icono: LucideIcons.plus, onTap: _nuevaLista),
+          const SizedBox(height: Esp.x2),
+          FilaLateral(
+            titulo: 'Eliminados recientemente',
+            icono: LucideIcons.trash2,
+            colorIcono: p.secundario,
+            onTap: () => abrirEliminados(context),
+          ),
           const SizedBox(height: Esp.x4),
         ]),
       ),

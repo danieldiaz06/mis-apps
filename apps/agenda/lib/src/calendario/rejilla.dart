@@ -64,7 +64,7 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
       for (final o in ocs.where((o) => o.evento.allDay && ocupaDia(o, d))) {
         final color = colorEvento(o.evento);
         l.add(GestureDetector(
-          onTap: () => abrirEvento(context, ref, o.evento.id),
+          onTap: () => abrirOcurrencia(context, ref, o),
           child: Container(
             height: 20,
             margin: const EdgeInsets.only(bottom: 2),
@@ -462,7 +462,7 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
     // Con el ratón: arrastrar directamente.
     final mover = GestureDetector(
       supportedDevices: dedo,
-      onTap: () => abrirEvento(context, ref, e.id),
+      onTap: () => abrirOcurrencia(context, ref, o),
       onLongPressStart: (_) => setState(() => _activo = true),
       onLongPressMoveUpdate: (d) => setState(() {
         _dx = d.offsetFromOrigin.dx;
@@ -474,7 +474,7 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
         child: GestureDetector(
           supportedDevices: raton,
           dragStartBehavior: DragStartBehavior.down,
-          onTap: () => abrirEvento(context, ref, e.id),
+          onTap: () => abrirOcurrencia(context, ref, o),
           onPanStart: (_) => setState(() => _activo = true),
           onPanUpdate: (d) => setState(() {
             _dx += d.delta.dx;

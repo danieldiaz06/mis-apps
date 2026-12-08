@@ -3,6 +3,7 @@ import 'package:diseno/diseno.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../papelera.dart';
 import '../recordatorios/comun.dart' show pedirLista;
 
 /// Crea un calendario y devuelve su id (o null si se cancela).
@@ -32,7 +33,7 @@ class PanelCalendarios extends ConsumerWidget {
         titulo: 'Eliminar «${c.name}»',
         mensaje: n == 0
             ? 'El calendario no tiene eventos.'
-            : 'También se eliminarán sus $n ${n == 1 ? 'evento' : 'eventos'}.',
+            : 'Sus $n ${n == 1 ? 'evento irá' : 'eventos irán'} a Eliminados recientemente (se pueden recuperar 30 días).',
         aceptar: 'Eliminar');
     if (ok) await repo.borrarCalendario(c.id);
   }
@@ -88,7 +89,40 @@ class PanelCalendarios extends ConsumerWidget {
                   onPressed: () => _borrar(context, ref, c)),
             ]),
           ),
+        const SizedBox(height: Esp.x2),
+        const TituloSeccion('Incluidos'),
+        for (final (id, nombre, color, ayuda) in [
+          (idFestivos, 'Festivos', colorFestivos, 'España, Comunidad de Madrid y Madrid capital'),
+          (idDiasImportantes, 'Días importantes', colorDiasImportantes, 'Día de la Madre, cambio de hora, Nochebuena…'),
+        ])
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: tactil),
+            child: Row(children: [
+              Checkbox(
+                key: ValueKey('ver-$id'),
+                value: !ocultos.contains(id),
+                activeColor: colorElegible(color),
+                side: BorderSide(color: colorElegible(color), width: 2),
+                onChanged: (v) => prefs.mostrar(id, v ?? true),
+              ),
+              const SizedBox(width: Esp.x1),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(nombre, style: Tipo.texto.copyWith(color: p.texto)),
+                  Text(ayuda, style: Tipo.secundario.copyWith(color: p.secundario)),
+                ]),
+              ),
+            ]),
+          ),
         const SizedBox(height: Esp.x3),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => abrirEliminados(context),
+            icon: const Icon(LucideIcons.trash2, size: 16),
+            label: const Text('Eliminados recientemente'),
+          ),
+        ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -98,8 +132,7 @@ class PanelCalendarios extends ConsumerWidget {
             label: const Text('Añadir calendario'),
           ),
         ),
-        if (cals.isNotEmpty)
-          Padding(
+        Padding(
             padding: const EdgeInsets.only(top: Esp.x2),
             child: Text('Lo que ocultas aquí solo se oculta en este dispositivo.',
                 style: Tipo.secundario.copyWith(color: p.secundario)),

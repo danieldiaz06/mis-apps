@@ -13,10 +13,11 @@ const DEFECTOS: Record<string, Fila> = {
   events: {
     calendar_id: null, title: "", location: "", notes: "", color: 0, all_day: false, start_at: null, end_at: null,
     start_date: null, end_date: null, repeat: "none", alert_minutes: null, alarm: false,
+    excluded_dates: "", repeat_until: null, trashed_at: null,
   },
   reminders: {
     list_id: null, parent_id: null, title: "", notes: "", priority: 0, due_date: null, due_at: null,
-    repeat: "none", completed_at: null, sort_order: 0, alarm: false,
+    repeat: "none", completed_at: null, sort_order: 0, alarm: false, trashed_at: null,
   },
   reminder_lists: { name: "", color: 0, sort_order: 0 },
   notes: { folder_id: null, title: "", content: "", pinned: false, trashed_at: null },
@@ -29,8 +30,16 @@ class Consulta {
   private filtros: ((f: Fila) => boolean)[] = [];
   private datos?: Fila;
   private lim = Infinity;
+  private devolver = false;
   constructor(private bd: BdFalsa, private t: string) {}
-  select(_c?: string) { return this; }
+  select(_c?: string) { if (this.op !== "select") this.devolver = true; return this; }
+  not(k: string, op: string, v: unknown) {
+    if (op !== "is" || v !== null) throw new Error("not() solo admite is null en la prueba");
+    this.filtros.push((f) => (f[k] ?? null) !== null);
+    return this;
+  }
+  neq(k: string, v: unknown) { this.filtros.push((f) => f[k] !== v); return this; }
+  gte(k: string, v: string) { this.filtros.push((f) => f[k] !== null && String(f[k]) >= v); return this; }
   insert(f: Fila) { this.op = "insert"; this.datos = f; return this; }
   update(c: Fila) { this.op = "update"; this.datos = c; return this; }
   eq(k: string, v: unknown) { this.filtros.push((f) => f[k] === v); return this; }
@@ -55,7 +64,7 @@ class Consulta {
         this.bd.comprobar(this.t, nueva);
         Object.assign(f, nueva);
       }
-      return { data: null, error: null };
+      return { data: this.devolver ? filas.map((f) => ({ id: f.id })) : null, error: null };
     }
     return { data: filas.slice(0, this.lim).map((f) => ({ ...f })), error: null };
   }
@@ -157,7 +166,7 @@ Deno.test("recordatorios: lista por nombre, hora, subtareas, completar y borrar"
   await ag.ejecutar("editar_recordatorio", { id: r.creado.id, completado: true });
   assert(bd.tablas.reminders.every((x) => x.completed_at), "también las subtareas");
   await ag.ejecutar("borrar_recordatorio", { id: r.creado.id });
-  assert(bd.tablas.reminders.every((x) => x.deleted_at));
+  assert(bd.tablas.reminders.every((x) => x.trashed_at && !x.deleted_at), "a la papelera, no borrado definitivo");
   await assertRejects(() => ag.ejecutar("crear_recordatorio", { titulo: "X", lista: "Trabajo" }), ErrorUso, "Existen: Compras");
 });
 
@@ -260,4 +269,106 @@ Deno.test("datos del widget: mismo formato que la app, solo del usuario y de los
   assertEquals(por("De otro"), []);
   assertEquals(por("Pan")[0].ini, Date.parse("2026-12-09T17:00:00Z"));
   assertEquals(por("Vencido")[0].k, "r");
+});
+
+Deno.test("repetir lunes y miércoles, anual y hasta una fecha", async () => {
+  const { ag } = preparar();
+  const c: Cualquiera = await ag.ejecutar("crear_evento", {
+    titulo: "Inglés", inicio: "2026-12-07T18:00", repetir: "semanal", dias_semana: ["lunes", "miercoles"], repetir_hasta: "2026-12-16",
+  });
+  assertEquals([c.creado.repetir, c.creado.dias_semana, c.creado.repetir_hasta], ["semanal", ["lunes", "miércoles"], "2026-12-16"]);
+  await ag.ejecutar("crear_evento", { titulo: "Cumple de Ana", inicio: "2025-12-10", todo_el_dia: true, repetir: "anual" });
+  const v: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-12-07", hasta: "2026-12-31" });
+  const ev = v.dias.flatMap((d: Cualquiera) => (d.eventos ?? []).map((e: Cualquiera) => `${e.titulo}@${d.fecha}`));
+  assertEquals(ev, ["Inglés@2026-12-07", "Inglés@2026-12-09", "Cumple de Ana@2026-12-10", "Inglés@2026-12-14", "Inglés@2026-12-16"]);
+  await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "X", inicio: "2026-12-07", repetir: "mensual", dias_semana: ["lunes"] }), ErrorUso);
+});
+
+Deno.test("cambiar y borrar solo una repetición, o desde una en adelante", async () => {
+  const { ag, bd } = preparar();
+  const c: Cualquiera = await ag.ejecutar("crear_evento", { titulo: "Pádel", inicio: "2026-12-01T19:00", repetir: "semanal" });
+  const id = c.creado.id;
+  const e: Cualquiera = await ag.ejecutar("editar_evento", { id, alcance: "solo_este", fecha: "2026-12-08", inicio: "2026-12-08T20:00" });
+  assertEquals([e.actualizado.inicio, e.actualizado.repetir], ["2026-12-08T20:00", undefined]);
+  await ag.ejecutar("borrar_evento", { id, alcance: "solo_este", fecha: "2026-12-15" });
+  await ag.ejecutar("editar_evento", { id, alcance: "este_y_siguientes", fecha: "2026-12-22", titulo: "Pádel (nuevo horario)", inicio: "2026-12-22T18:00" });
+  const v: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-12-01", hasta: "2027-01-05" });
+  const ev = v.dias.flatMap((d: Cualquiera) => (d.eventos ?? []).map((x: Cualquiera) => `${x.titulo}@${x.inicio}`));
+  assertEquals(ev, [
+    "Pádel@2026-12-01T19:00",
+    "Pádel@2026-12-08T20:00",
+    "Pádel (nuevo horario)@2026-12-22T18:00",
+    "Pádel (nuevo horario)@2026-12-29T18:00",
+    "Pádel (nuevo horario)@2027-01-05T18:00",
+  ]);
+  assertEquals(bd.tablas.events.find((x) => x.id === id)!.excluded_dates, "2026-12-08,2026-12-15");
+  await assertRejects(() => ag.ejecutar("borrar_evento", { id, alcance: "solo_este", fecha: "2026-12-09" }), ErrorUso, "ninguna repetición");
+  await ag.ejecutar("borrar_evento", { id, alcance: "este_y_siguientes", fecha: "2026-12-01" });
+  assert(bd.tablas.events.find((x) => x.id === id)!.trashed_at, "desde la primera = toda la serie a la papelera");
+});
+
+Deno.test("papelera: borrar y restaurar eventos, recordatorios y notas", async () => {
+  const { ag } = preparar();
+  const e: Cualquiera = await ag.ejecutar("crear_evento", { titulo: "Cine", inicio: "2026-12-12T20:00" });
+  const r: Cualquiera = await ag.ejecutar("crear_recordatorio", { titulo: "Llamar" });
+  await ag.ejecutar("crear_recordatorio", { titulo: "Antes", padre: r.creado.id });
+  const n: Cualquiera = await ag.ejecutar("crear_nota", { titulo: "Ideas" });
+  await ag.ejecutar("borrar_evento", { id: e.creado.id });
+  await ag.ejecutar("borrar_recordatorio", { id: r.creado.id });
+  await ag.ejecutar("borrar_nota", { id: n.creada.id });
+  const p: Cualquiera = await ag.ejecutar("ver_papelera", {});
+  assertEquals([p.eventos.length, p.recordatorios.length, p.notas.length], [1, 1, 1]);
+  assertMatch(p.eventos[0].se_borra_para_siempre, /^\d{4}-\d{2}-\d{2}$/);
+  assertEquals(((await ag.ejecutar("ver_recordatorios", {})) as Cualquiera).recordatorios, []);
+  await assertRejects(() => ag.ejecutar("editar_evento", { id: e.creado.id, titulo: "X" }), ErrorUso, "papelera");
+  await ag.ejecutar("restaurar", { tipo: "evento", id: e.creado.id });
+  await ag.ejecutar("restaurar", { tipo: "recordatorio", id: r.creado.id });
+  await ag.ejecutar("restaurar", { tipo: "nota", id: n.creada.id });
+  const rs: Cualquiera = await ag.ejecutar("ver_recordatorios", {});
+  assertEquals(rs.recordatorios[0].subtareas[0].titulo, "Antes");
+  const p2: Cualquiera = await ag.ejecutar("ver_papelera", {});
+  assertEquals([p2.eventos.length, p2.recordatorios.length, p2.notas.length], [0, 0, 0]);
+});
+
+Deno.test("carpetas, calendarios y listas: crear, renombrar, cambiar color y borrar", async () => {
+  const { ag, bd } = preparar();
+  await ag.ejecutar("crear_carpeta", { nombre: "Uni" });
+  await ag.ejecutar("crear_nota", { titulo: "Apuntes", carpeta: "uni", contenido: "# Tema 1\n- [ ] repasar\n![esquema](https://ejemplo.com/a.png)" });
+  await ag.ejecutar("editar_carpeta", { carpeta: "Uni", nombre: "Universidad" });
+  assertEquals(((await ag.ejecutar("ver_notas", {})) as Cualquiera).notas[0].carpeta, "Universidad");
+  const b: Cualquiera = await ag.ejecutar("borrar_carpeta", { carpeta: "universidad" });
+  assertEquals(b.notas_a_la_papelera, 1);
+
+  await ag.ejecutar("crear_calendario", { nombre: "Entrenos", color: "verde" });
+  await ag.ejecutar("crear_evento", { titulo: "Correr", inicio: "2026-12-10T08:00", calendario: "Entrenos" });
+  const ec: Cualquiera = await ag.ejecutar("editar_calendario", { calendario: "entrenos", nombre: "Deporte", color: "naranja" });
+  assertEquals([ec.actualizado.nombre, ec.actualizado.color], ["Deporte", "naranja"]);
+  assertEquals(bd.tablas.events[0].color, 2, "el color pasa a sus eventos");
+  const bc: Cualquiera = await ag.ejecutar("borrar_calendario", { calendario: "Deporte" });
+  assertEquals(bc.eventos_a_la_papelera, 1);
+  assertEquals(((await ag.ejecutar("ver_calendarios", {})) as Cualquiera).calendarios, []);
+
+  await ag.ejecutar("crear_lista", { nombre: "Casa" });
+  await ag.ejecutar("crear_recordatorio", { titulo: "Fregar", lista: "Casa" });
+  await ag.ejecutar("editar_lista", { lista: "Casa", nombre: "Hogar", color: "azul" });
+  const bl: Cualquiera = await ag.ejecutar("borrar_lista", { lista: "hogar" });
+  assertEquals(bl.recordatorios_a_la_papelera, 1);
+  const r: Cualquiera = await ag.ejecutar("ver_papelera", {});
+  await ag.ejecutar("restaurar", { tipo: "recordatorio", id: r.recordatorios[0].id });
+  const v: Cualquiera = await ag.ejecutar("ver_recordatorios", {});
+  assertEquals([v.recordatorios[0].titulo, v.recordatorios[0].lista], ["Fregar", undefined]);
+});
+
+Deno.test("festivos y días importantes en la agenda y en el widget", async () => {
+  const { ag } = preparar();
+  const v: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-12-06", hasta: "2026-12-08" });
+  assertEquals(v.dias.map((d: Cualquiera) => [d.fecha, d.festivo]), [
+    ["2026-12-06", "Día de la Constitución"],
+    ["2026-12-07", "Lunes siguiente al Día de la Constitución"],
+    ["2026-12-08", "Inmaculada Concepción"],
+  ]);
+  const m: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-05-01", hasta: "2026-05-03" });
+  assertEquals(m.dias.find((d: Cualquiera) => d.fecha === "2026-05-03").dia_importante, "Día de la Madre");
+  const w: Cualquiera = await ag.datosWidget(3, Date.parse("2026-12-24T10:00:00Z"));
+  assertEquals(w.items.map((i: Cualquiera) => i.t), ["Navidad"]);
 });

@@ -43,7 +43,7 @@ codigo=$(curl -s -o /dev/null -w '%{http_code}' "$MCP" -H 'Content-Type: applica
 echo "✔ notificación 202"
 
 n=$(llamar "$MCP" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq '.result.tools | length')
-[ "$n" = 17 ] || fallo "tools/list devolvió $n herramientas"
+[ "$n" = 26 ] || fallo "tools/list devolvió $n herramientas"
 echo "✔ tools/list ($n)"
 
 r=$(llamar "$MCP" '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"crear_evento","arguments":{"titulo":"Revisión del coche","inicio":"2026-12-10T09:30","lugar":"Taller"}}}')
@@ -72,9 +72,14 @@ r=$(llamar "$MCP" '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name
 echo "✔ error de uso con isError"
 
 r=$(llamar "$MCP" '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"borrar_evento","arguments":{"id":"'"$ID"'"}}}')
-fila=$(curl -sf "$API/rest/v1/events?id=eq.$ID&select=deleted_at" -H "apikey: $ANON" -H "Authorization: Bearer $JWT")
-[ "$(echo "$fila" | jq -r '.[0].deleted_at')" != null ] || fallo "borrar_evento no marcó deleted_at"
-echo "✔ borrar_evento (borrado lógico)"
+fila=$(curl -sf "$API/rest/v1/events?id=eq.$ID&select=trashed_at,deleted_at" -H "apikey: $ANON" -H "Authorization: Bearer $JWT")
+[ "$(echo "$fila" | jq -r '.[0].trashed_at')" != null ] || fallo "borrar_evento no lo mandó a la papelera"
+[ "$(echo "$fila" | jq -r '.[0].deleted_at')" = null ] || fallo "borrar_evento lo borró del todo"
+echo "✔ borrar_evento (a la papelera)"
+r=$(llamar "$MCP" '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"restaurar","arguments":{"tipo":"evento","id":"'"$ID"'"}}}')
+fila=$(curl -sf "$API/rest/v1/events?id=eq.$ID&select=trashed_at" -H "apikey: $ANON" -H "Authorization: Bearer $JWT")
+[ "$(echo "$fila" | jq -r '.[0].trashed_at')" = null ] || fallo "restaurar no lo sacó de la papelera: $r"
+echo "✔ restaurar"
 
 codigo=$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/token-inventado-que-no-existe-0000000000000" \
   -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
