@@ -131,4 +131,56 @@ void main() {
       });
     }
   }
+
+  group('deslizar', () {
+    Future<Nucleo> abrirMovil(WidgetTester tester) async {
+      pantalla(tester, ancho: 390, alto: 844);
+      final n = await nucleoDePrueba(tester, tablasAgenda, datos: ejemplos);
+      await tester.pumpWidget(envolver(n, const AppAgenda(inicial: Seccion.recordatorios)));
+      await asentar(tester);
+      await tester.tap(find.descendant(of: find.byType(IndexedStack), matching: find.text('Hoy')));
+      await asentar(tester);
+      return n;
+    }
+
+    Future<Reminder?> buscar(WidgetTester tester, Nucleo n, String t) async {
+      final l = await real(tester, () => n.db.select(n.db.reminders).get());
+      return l.where((r) => r.title == t).firstOrNull;
+    }
+
+    testWidgets('a la izquierda del todo elimina con animación y Deshacer lo recupera', (tester) async {
+      final n = await abrirMovil(tester);
+      await tester.drag(find.text('Comprar pan'), const Offset(-330, 0));
+      await asentar(tester, vueltas: 6);
+      expect((await buscar(tester, n, 'Comprar pan'))!.deletedAt, isNotNull);
+      expect(find.text('Comprar pan'), findsNothing);
+      expect(find.text('Recordatorio eliminado'), findsOneWidget);
+      await tester.tap(find.text('Deshacer'));
+      await asentar(tester);
+      expect((await buscar(tester, n, 'Comprar pan'))!.deletedAt, isNull);
+      expect(find.text('Comprar pan'), findsOneWidget);
+      sinErrores(tester);
+    });
+
+    testWidgets('a la derecha del todo lo marca como hecho', (tester) async {
+      final n = await abrirMovil(tester);
+      await tester.drag(find.text('Comprar pan'), const Offset(330, 0));
+      await asentar(tester);
+      expect((await buscar(tester, n, 'Comprar pan'))!.completedAt, isNotNull);
+      sinErrores(tester);
+    });
+
+    testWidgets('un poco a la izquierda muestra Detalles y Eliminar; Detalles abre el editor', (tester) async {
+      await abrirMovil(tester);
+      await tester.drag(find.text('Comprar pan'), const Offset(-110, 0));
+      await asentar(tester);
+      expect(find.text('Eliminar'), findsOneWidget);
+      expect(find.text('Detalles'), findsOneWidget);
+      if (conCapturas) await capturar('recordatorios_390_claro_deslizar');
+      await tester.tap(find.text('Detalles'));
+      await asentar(tester);
+      expect(find.text('Prioridad'), findsOneWidget);
+      sinErrores(tester);
+    });
+  });
 }

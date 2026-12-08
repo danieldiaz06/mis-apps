@@ -299,13 +299,53 @@ class _InicioNotasState extends ConsumerState<InicioNotas> {
     final fijadas = _papelera ? const <Note>[] : notas.where((n) => n.pinned).toList();
     final resto = _papelera ? notas : notas.where((n) => !n.pinned).toList();
 
-    Widget fila(Note n) => _FilaNota(
+    final repo = ref.read(notasRepoProvider);
+    Widget fila(Note n) => Deslizable(
+          key: ValueKey(n.id),
+          inicio: [
+            if (_papelera)
+              AccionDeslizar(
+                  icono: LucideIcons.rotateCcw,
+                  etiqueta: 'Recuperar',
+                  color: p.acento,
+                  quitaFila: true,
+                  alPulsar: () => repo.restaurar(n.id))
+            else
+              AccionDeslizar(
+                  icono: n.pinned ? LucideIcons.pinOff : LucideIcons.pin,
+                  etiqueta: n.pinned ? 'No fijar' : 'Fijar',
+                  color: p.acento,
+                  alPulsar: () => repo.fijar(n.id, !n.pinned)),
+          ],
+          fin: [
+            if (_papelera)
+              AccionDeslizar(
+                icono: LucideIcons.trash2,
+                etiqueta: 'Eliminar',
+                color: rojo,
+                quitaFila: true,
+                alPulsar: () async {
+                  final ok = await confirmar(context, titulo: 'Eliminar definitivamente', mensaje: 'No se podrá recuperar.');
+                  if (!ok) return false;
+                  await repo.borrarDefinitivo(n.id);
+                  if (mounted && _nota == n.id) setState(() => _nota = null);
+                  return true;
+                },
+              )
+            else ...[
+              AccionDeslizar(
+                  icono: LucideIcons.trash2, etiqueta: 'Eliminar', color: rojo, quitaFila: true, alPulsar: () => _aPapelera(n)),
+              AccionDeslizar(icono: LucideIcons.folderInput, etiqueta: 'Mover', color: grisAccion, alPulsar: () => _mover(n)),
+            ],
+          ],
+          child: _FilaNota(
           nota: n,
           elegida: n.id == _nota,
           carpeta: _carpeta == null && !_papelera ? nombreCarpeta[n.folderId] : null,
           papelera: _papelera,
           onTap: () => setState(() => _nota = n.id),
           onMenu: (pos) => _menuNota(n, pos),
+        ),
         );
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

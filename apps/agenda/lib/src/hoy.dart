@@ -134,6 +134,9 @@ class _InicioHoyState extends ConsumerState<InicioHoy> {
           bottom: false,
           child: LayoutBuilder(builder: (context, c) {
             final dosColumnas = c.maxWidth >= 840;
+            // El riel (con su botón de apariencia) solo existe en ventanas anchas.
+            final vista = View.of(context);
+            final conRiel = disposicionDe(vista.physicalSize.width / vista.devicePixelRatio) != Disposicion.compacta;
             final margen = c.maxWidth >= 600 ? Esp.x10 : Esp.x5;
             return ListView(
               padding: EdgeInsets.fromLTRB(margen, Esp.x8, margen, Esp.x12 + MediaQuery.paddingOf(context).bottom),
@@ -142,7 +145,10 @@ class _InicioHoyState extends ConsumerState<InicioHoy> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1080),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Text('Hoy', style: Tipo.titulo.copyWith(color: p.texto, fontSize: 32)),
+                      Row(children: [
+                        Expanded(child: Text('Hoy', style: Tipo.titulo.copyWith(color: p.texto, fontSize: 32))),
+                        if (!conRiel) _BotonTema(),
+                      ]),
                       const SizedBox(height: Esp.x1),
                       Text(fechaLarga(hoy), style: Tipo.texto.copyWith(color: p.secundario)),
                       const SizedBox(height: Esp.x6),
@@ -411,6 +417,26 @@ class _FilaNota extends StatelessWidget {
             ),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// Apariencia (Sistema, Claro u Oscuro). En pantallas anchas está en el riel.
+class _BotonTema extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final modo = ref.watch(temaProvider);
+    return Builder(
+      builder: (context) => BotonIcono(
+        key: const ValueKey('tema'),
+        icono: iconoTema(modo),
+        ayuda: 'Apariencia: ${nombreTema(modo)}',
+        color: Paleta.de(context).secundario,
+        onPressed: () {
+          final box = context.findRenderObject() as RenderBox?;
+          elegirTema(context, ref, box == null ? Offset.zero : box.localToGlobal(box.size.bottomRight(Offset.zero)));
+        },
       ),
     );
   }

@@ -1,6 +1,7 @@
 flutter_launcher_icons:
   image_path: "assets/icono.png"
-  android: false
+  android: true
+  min_sdk_android: 21
   ios: true
   remove_alpha_ios: true
   windows:

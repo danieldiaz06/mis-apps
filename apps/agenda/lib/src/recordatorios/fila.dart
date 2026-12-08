@@ -85,16 +85,40 @@ class FilaRecordatorio extends ConsumerWidget {
       if (r.notes.trim().isNotEmpty) Icon(LucideIcons.textAlignStart, size: 12, color: p.secundario),
     ];
 
+    Future<void> borrar() async {
+      final avisos = ScaffoldMessenger.maybeOf(context);
+      await repo.borrar(r.id);
+      avisos
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: const Text('Recordatorio eliminado'),
+          action: SnackBarAction(label: 'Deshacer', onPressed: () => repo.restaurar(r.id)),
+        ));
+    }
+
     Future<void> menu(Offset pos) async {
       final v = await menuEn<String>(context, pos, [
         opcionMenu('editar', LucideIcons.pencil, 'Editar'),
         opcionMenu('borrar', LucideIcons.trash2, 'Eliminar', peligro: true),
       ]);
       if (v == 'editar') onAbrir();
-      if (v == 'borrar') await repo.borrar(r.id);
+      if (v == 'borrar') await borrar();
     }
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Deslizable(
+      inicio: [
+        AccionDeslizar(
+          icono: r.completado ? LucideIcons.rotateCcw : LucideIcons.check,
+          etiqueta: r.completado ? 'Pendiente' : 'Hecho',
+          color: p.acento,
+          alPulsar: () => repo.completar(r.id, !r.completado),
+        ),
+      ],
+      fin: [
+        AccionDeslizar(icono: LucideIcons.trash2, etiqueta: 'Eliminar', color: rojo, quitaFila: true, alPulsar: borrar),
+        AccionDeslizar(icono: LucideIcons.slidersHorizontal, etiqueta: 'Detalles', color: grisAccion, alPulsar: onAbrir),
+      ],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       InkWell(
         onTap: onAbrir,
         onLongPress: () {
@@ -153,6 +177,7 @@ class FilaRecordatorio extends ConsumerWidget {
             ]),
           ),
         ),
-    ]);
+    ]),
+    );
   }
 }

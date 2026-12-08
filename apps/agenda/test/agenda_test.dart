@@ -116,4 +116,21 @@ void main() {
       });
     }
   }
+
+  testWidgets('la apariencia se puede fijar en Claro u Oscuro', (tester) async {
+    await abrir(tester, ancho: 390, alto: 844);
+    Brightness brillo() => Theme.of(tester.element(find.byKey(const ValueKey('tema')))).brightness;
+    expect(brillo(), Brightness.light, reason: 'el sistema de prueba está en claro');
+    await tester.tap(find.byKey(const ValueKey('tema')));
+    await asentar(tester);
+    await tester.tap(find.text('Oscuro'));
+    await asentar(tester);
+    expect(brillo(), Brightness.dark);
+    await tester.tap(find.byKey(const ValueKey('tema')));
+    await asentar(tester);
+    await tester.tap(find.text('Claro'));
+    await asentar(tester);
+    expect(brillo(), Brightness.light);
+    sinErrores(tester);
+  });
 }

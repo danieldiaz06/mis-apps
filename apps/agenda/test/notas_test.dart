@@ -151,4 +151,24 @@ void main() {
       });
     }
   }
+
+  testWidgets('deslizar: a la derecha fija, a la izquierda manda a la papelera con Deshacer', (tester) async {
+    final n = await abrir(tester, ancho: 390, alto: 844);
+    await tester.tap(find.text('Todas las notas'));
+    await asentar(tester);
+    Future<Note> nota(String t) async => (await todas(tester, n)).firstWhere((x) => x.title == t);
+
+    await tester.drag(find.text('Receta de lentejas'), const Offset(330, 0));
+    await asentar(tester);
+    expect((await nota('Receta de lentejas')).pinned, isTrue);
+
+    await tester.drag(find.text('Receta de lentejas'), const Offset(-330, 0));
+    await asentar(tester, vueltas: 6);
+    expect((await nota('Receta de lentejas')).trashedAt, isNotNull);
+    expect(find.text('Receta de lentejas'), findsNothing);
+    await tester.tap(find.text('Deshacer'));
+    await asentar(tester);
+    expect((await nota('Receta de lentejas')).trashedAt, isNull);
+    sinErrores(tester);
+  });
 }

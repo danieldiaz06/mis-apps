@@ -1,5 +1,7 @@
 import 'package:diseno/diseno.dart';
+import 'package:datos/datos.dart' show temaProvider, elegirTema, iconoTema, nombreTema;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'calendario/inicio.dart' show InicioCalendario;
@@ -162,6 +164,9 @@ class _RielSecciones extends StatelessWidget {
                 onTap: () => onElegir(s),
               ),
             ),
+          const Spacer(),
+          const _BotonTemaRiel(),
+          const SizedBox(height: Esp.x3),
         ]),
       ),
     );
@@ -295,4 +300,24 @@ class MarcaAgenda extends StatelessWidget {
           child: Image.asset('assets/icono.png', width: tamano, height: tamano, filterQuality: FilterQuality.medium),
         ),
       );
+}
+
+class _BotonTemaRiel extends ConsumerWidget {
+  const _BotonTemaRiel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final modo = ref.watch(temaProvider);
+    return Builder(
+      builder: (context) => IconButton(
+        key: const ValueKey('tema'),
+        tooltip: 'Apariencia: ${nombreTema(modo)}',
+        icon: Icon(iconoTema(modo), size: 20, color: Paleta.de(context).secundario),
+        onPressed: () {
+          final box = context.findRenderObject() as RenderBox?;
+          elegirTema(context, ref, box == null ? Offset.zero : box.localToGlobal(box.size.topRight(Offset.zero)));
+        },
+      ),
+    );
+  }
 }
