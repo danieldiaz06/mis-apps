@@ -6,14 +6,16 @@ Una app personal en español: **Hoy** (lo del día en un vistazo), **Calendario*
 
 Cada push a `main` compila todo en GitHub Actions y publica la versión **"ultima"** en *Releases*:
 
-- `Agenda-Windows.zip` (Windows)
+- `Agenda-Setup.exe` (instalador de Windows)
 - `Agenda.ipa` (iPhone)
 
 ## Instalar en Windows
 
-1. Descarga `Agenda-Windows.zip` y descomprímelo en una carpeta fija (por ejemplo `Documentos\Apps\Agenda`).
-2. Abre el `.exe` de dentro. Si aparece SmartScreen, pulsa "Más información" → "Ejecutar de todas formas" (la app no está firmada).
-3. Opcional: clic derecho en el `.exe` → "Anclar a Inicio".
+1. Descarga `Agenda-Setup.exe` y ábrelo. Si aparece SmartScreen, pulsa "Más información" → "Ejecutar de todas formas" (el instalador no está firmado).
+2. Se instala solo para tu usuario (no pide administrador) y crea Agenda en el menú Inicio; el icono del escritorio es opcional.
+3. Para actualizar, abre el `Agenda-Setup.exe` nuevo: sustituye la versión anterior y conserva tus datos.
+4. Para desinstalar: Configuración → Aplicaciones → Aplicaciones instaladas → Agenda.
+5. Si usabas la versión portable (la carpeta del ZIP), puedes borrar esa carpeta: tus datos no estaban ahí.
 
 ## Instalar en iPhone (con Sideloadly y un Apple ID gratuito)
 
