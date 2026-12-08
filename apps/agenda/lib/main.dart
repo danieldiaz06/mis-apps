@@ -11,7 +11,7 @@ Future<void> main() => lanzarApp(nombre: 'agenda', tablas: tablasAgenda, app: co
 
 /// Agenda: notas, recordatorios y calendario en una sola app.
 class AppAgenda extends StatefulWidget {
-  const AppAgenda({super.key, this.inicial = Seccion.calendario});
+  const AppAgenda({super.key, this.inicial = Seccion.hoy});
 
   /// Sección con la que se abre (los tests la usan para ir directos a una).
   final Seccion inicial;
@@ -27,5 +27,5 @@ class _AppAgendaState extends State<AppAgenda> {
 
   @override
   Widget build(BuildContext context) =>
-      AppBase(titulo: 'Agenda', acento: Acentos.recordatorios, icono: LucideIcons.calendarCheck, router: _router);
+      AppBase(titulo: 'Agenda', icono: LucideIcons.calendarCheck, router: _router);
 }

@@ -215,7 +215,7 @@ class _InicioRecordatoriosState extends ConsumerState<InicioRecordatorios> {
     } else if (lista != null) {
       visibles = RepoRecordatorios.filtrar(todos, _vista, lista: lista.id, ahora: ahora);
       titulo = lista.name;
-      colorTitulo = colorElegible(lista.color);
+      colorTitulo = p.texto;
     } else {
       visibles = RepoRecordatorios.filtrar(todos, _vista, ahora: ahora);
       titulo = _vista.nombre;

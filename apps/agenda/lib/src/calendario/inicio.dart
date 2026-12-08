@@ -298,9 +298,9 @@ class _LateralState extends ConsumerState<_Lateral> {
                   padding: const EdgeInsets.symmetric(horizontal: Esp.x5, vertical: Esp.x1),
                   child: Row(children: [
                     Container(
-                        width: 3,
-                        height: 32,
-                        decoration: BoxDecoration(color: colorEvento(o.evento), borderRadius: BorderRadius.circular(2))),
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(color: colorEvento(o.evento), shape: BoxShape.circle)),
                     const SizedBox(width: Esp.x3),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

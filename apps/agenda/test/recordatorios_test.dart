@@ -112,7 +112,7 @@ void main() {
         if (conCapturas) await capturar('recordatorios_${nombre}_1_inicio');
 
         if (ancho < 600) {
-          await tester.tap(find.text('Hoy'));
+          await tester.tap(find.descendant(of: find.byType(IndexedStack), matching: find.text('Hoy')));
           await asentar(tester);
           sinErrores(tester);
           if (conCapturas) await capturar('recordatorios_${nombre}_2_hoy');

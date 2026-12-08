@@ -1,6 +1,6 @@
 # Agenda
 
-Una app personal en español con tres secciones: **Calendario**, **Recordatorios** y **Notas**. Funciona sin conexión y sincroniza con Supabase cuando hay red (misma cuenta en Windows y en iPhone).
+Una app personal en español: **Hoy** (lo del día en un vistazo), **Calendario**, **Recordatorios** y **Notas**. Funciona sin conexión y sincroniza con Supabase cuando hay red (misma cuenta en Windows y en iPhone).
 
 ## Descargar
 
@@ -31,7 +31,7 @@ Abre la app, pulsa "Crear una cuenta" y escribe tu email y una contraseña (mín
 
 ## Atajos (Windows)
 
-Ctrl+1 Calendario · Ctrl+2 Recordatorios · Ctrl+3 Notas · Ctrl+N nuevo · Ctrl+F buscar · Esc cerrar.
+Ctrl+1 Hoy · Ctrl+2 Calendario · Ctrl+3 Recordatorios · Ctrl+4 Notas · Ctrl+N nuevo · Ctrl+F buscar · Esc cerrar.
 
 ## Alarmas
 

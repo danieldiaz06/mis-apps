@@ -436,8 +436,8 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
       padding: const EdgeInsets.symmetric(horizontal: Esp.x1, vertical: 2),
       decoration: BoxDecoration(
         color: Color.alphaBlend(color.withValues(alpha: _activo ? 0.32 : 0.2), p.fondo),
-        borderRadius: BorderRadius.circular(4),
-        border: Border(left: BorderSide(color: color, width: 3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: _activo ? 0.9 : 0.45)),
       ),
       child: SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),

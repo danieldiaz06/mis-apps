@@ -257,7 +257,7 @@ class _Fantasma extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: Esp.x3, vertical: Esp.x2),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radio),
-          border: Border(left: BorderSide(color: color, width: 3)),
+          border: Border.all(color: color.withValues(alpha: 0.6)),
         ),
         child: Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tipo.secundario.copyWith(color: p.texto)),
       ),

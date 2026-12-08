@@ -1,13 +1,13 @@
 import 'package:datos/datos.dart';
 import 'package:diseno/diseno.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'editor.dart';
 import 'exportar.dart';
 import 'markdown.dart';
 
-const rojo = Color(0xFFFF453A);
 
 typedef FiltroNotas = ({String? carpeta, bool papelera, String busqueda});
 
@@ -15,6 +15,9 @@ final notasProvider = StreamProvider.family<List<Note>, FiltroNotas>((ref, f) =>
     ref.watch(notasRepoProvider).notas(carpeta: f.carpeta, papelera: f.papelera, busqueda: f.busqueda));
 
 final contadoresProvider = StreamProvider((ref) => ref.watch(notasRepoProvider).contadores());
+
+/// Nota que otra sección (Hoy) pide abrir.
+final notaPedidaProvider = StateProvider<String?>((ref) => null);
 
 class InicioNotas extends ConsumerStatefulWidget {
   const InicioNotas({super.key});
@@ -181,6 +184,17 @@ class _InicioNotasState extends ConsumerState<InicioNotas> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(notaPedidaProvider, (_, id) {
+      if (id == null) return;
+      setState(() {
+        _carpeta = null;
+        _papelera = false;
+        _busqueda.clear();
+        _nota = id;
+        _verContenido = true;
+      });
+      Future.microtask(() => ref.read(notaPedidaProvider.notifier).state = null);
+    });
     final carpetas = ref.watch(carpetasProvider).value ?? const <Folder>[];
     if (_carpeta != null && !carpetas.any((f) => f.id == _carpeta) && ref.watch(carpetasProvider).hasValue) {
       _carpeta = null;

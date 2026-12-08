@@ -3,25 +3,20 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'calendario/inicio.dart' show InicioCalendario;
+import 'hoy.dart' show InicioHoy;
 import 'notas/inicio.dart' show InicioNotas;
 import 'recordatorios/inicio.dart' show InicioRecordatorios;
 
-/// Secciones de la app. Cada una conserva su color.
+/// Secciones de la app (Ctrl+1 a Ctrl+4 en Windows).
 enum Seccion {
-  calendario('Calendario', LucideIcons.calendarDays, Acentos.calendario),
-  recordatorios('Recordatorios', LucideIcons.listChecks, Acentos.recordatorios),
-  notas('Notas', LucideIcons.notebookPen, Acentos.notas);
+  hoy('Hoy', LucideIcons.sunMedium),
+  calendario('Calendario', LucideIcons.calendarDays),
+  recordatorios('Recordatorios', LucideIcons.listChecks),
+  notas('Notas', LucideIcons.notebookPen);
 
-  const Seccion(this.nombre, this.icono, this.acento);
+  const Seccion(this.nombre, this.icono);
   final String nombre;
   final IconData icono;
-  final Color acento;
-
-  Widget pantalla() => switch (this) {
-        Seccion.calendario => const InicioCalendario(),
-        Seccion.recordatorios => const InicioRecordatorios(),
-        Seccion.notas => const InicioNotas(),
-      };
 }
 
 const double anchoRiel = 92;
@@ -29,7 +24,7 @@ const double anchoRiel = 92;
 /// Armazón de la app: riel de secciones a la izquierda (pantallas anchas)
 /// o barra inferior (iPhone). Las tres secciones se mantienen vivas al cambiar.
 class Armazon extends StatefulWidget {
-  const Armazon({super.key, this.inicial = Seccion.calendario});
+  const Armazon({super.key, this.inicial = Seccion.hoy});
 
   final Seccion inicial;
 
@@ -41,6 +36,14 @@ typedef _Atajos = (VoidCallback?, VoidCallback?, VoidCallback?);
 
 class _ArmazonState extends State<Armazon> {
   late Seccion _actual = widget.inicial;
+
+  // Se crean una vez: así cada sección conserva su estado al cambiar.
+  late final _pantallas = {
+    Seccion.hoy: InicioHoy(onAbrirNotas: () => _ir(Seccion.notas)),
+    Seccion.calendario: const InicioCalendario(),
+    Seccion.recordatorios: const InicioRecordatorios(),
+    Seccion.notas: const InicioNotas(),
+  };
   final _atajos = <Seccion, _Atajos>{};
   final _foco = FocusNode(debugLabel: 'armazon');
 
@@ -65,7 +68,6 @@ class _ArmazonState extends State<Armazon> {
 
   @override
   Widget build(BuildContext context) {
-    final brillo = Theme.of(context).brightness;
     final mq = MediaQuery.of(context);
     final compacta = disposicionDe(mq.size.width) == Disposicion.compacta;
     final tecladoAbierto = mq.viewInsets.bottom > 0;
@@ -83,10 +85,7 @@ class _ArmazonState extends State<Armazon> {
             for (final s in Seccion.values)
               RegistroAtajos(
                 guardar: (crear, buscar, cerrar) => _atajos[s] = (crear, buscar, cerrar),
-                child: Theme(
-                  data: temaApp(acento: s.acento, brillo: brillo),
-                  child: TickerMode(enabled: s == _actual, child: s.pantalla()),
-                ),
+                child: TickerMode(enabled: s == _actual, child: _pantallas[s]!),
               ),
           ],
         ),
@@ -141,11 +140,10 @@ class _RielSecciones extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Paleta.de(context);
-    final oscuro = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: anchoRiel,
       decoration: BoxDecoration(
-        color: oscuro ? const Color(0xFF161618) : const Color(0xFFEBEBEF),
+        color: p.lateral,
         border: Border(right: BorderSide(color: p.linea)),
       ),
       child: SafeArea(
@@ -181,7 +179,7 @@ class _BotonSeccion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Paleta.de(context);
-    final color = elegida ? seccion.acento : p.secundario;
+    final color = elegida ? p.acento : p.secundario;
     return Tooltip(
       message: '${seccion.nombre} ($atajo)',
       waitDuration: const Duration(milliseconds: 500),
@@ -201,7 +199,7 @@ class _BotonSeccion extends StatelessWidget {
                 width: 44,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: elegida ? seccion.acento.withValues(alpha: 0.16) : Colors.transparent,
+                  color: elegida ? p.seleccion : Colors.transparent,
                   borderRadius: BorderRadius.circular(radio),
                 ),
                 child: Icon(seccion.icono, size: 20, color: color),
@@ -259,7 +257,7 @@ class _BarraSecciones extends StatelessWidget {
                     highlightShape: BoxShape.rectangle,
                     containedInkWell: true,
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(s.icono, size: 22, color: s == actual ? s.acento : p.secundario),
+                      Icon(s.icono, size: 22, color: s == actual ? p.acento : p.secundario),
                       const SizedBox(height: 2),
                       ExcludeSemantics(
                         child: Text(
@@ -268,7 +266,7 @@ class _BarraSecciones extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: Tipo.secundario.copyWith(
                             fontSize: 11,
-                            color: s == actual ? s.acento : p.secundario,
+                            color: s == actual ? p.acento : p.secundario,
                             fontWeight: s == actual ? FontWeight.w600 : FontWeight.w500,
                           ),
                         ),
@@ -284,7 +282,7 @@ class _BarraSecciones extends StatelessWidget {
   }
 }
 
-/// Marca de la app: tres franjas con los colores de las secciones (dibujo propio).
+/// Marca de la app: tres franjas de mayor a menor (una por sección) sobre el acento. Dibujo propio.
 class MarcaAgenda extends StatelessWidget {
   const MarcaAgenda({super.key, this.tamano = 32});
 
@@ -292,32 +290,31 @@ class MarcaAgenda extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: tamano,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(tamano * 0.28),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF2B2D42), Color(0xFF14151F)],
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: tamano,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Acentos.claro,
+            borderRadius: BorderRadius.circular(tamano * 0.28),
           ),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(tamano * 0.24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final (c, f) in [(Acentos.calendario, 1.0), (Acentos.recordatorios, 0.75), (Acentos.notas, 0.5)])
-                FractionallySizedBox(
-                  widthFactor: f,
-                  child: Container(
-                    height: tamano * 0.1,
-                    decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(tamano)),
+          child: Padding(
+            padding: EdgeInsets.all(tamano * 0.24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final (f, a) in [(1.0, 1.0), (0.75, 0.8), (0.5, 0.6)])
+                  FractionallySizedBox(
+                    widthFactor: f,
+                    child: Container(
+                      height: tamano * 0.1,
+                      decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: a), borderRadius: BorderRadius.circular(tamano)),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

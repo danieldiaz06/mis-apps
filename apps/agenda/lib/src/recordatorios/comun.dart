@@ -2,7 +2,6 @@ import 'package:datos/datos.dart';
 import 'package:diseno/diseno.dart';
 import 'package:material_ui/material_ui.dart';
 
-const rojo = Color(0xFFFF453A);
 
 const nombresPrioridad = ['Ninguna', 'Baja', 'Media', 'Alta'];
 
