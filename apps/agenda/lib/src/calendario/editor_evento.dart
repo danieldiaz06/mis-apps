@@ -3,6 +3,7 @@ import 'package:diseno/diseno.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'calendarios.dart' show crearCalendario;
 import 'comun.dart';
 
 /// Abre el panel para crear un evento en [dia] a la hora [minutos] (o de todo el día si es null).
@@ -40,6 +41,7 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
   late int? _aviso;
   bool _alarma = false;
   late int _color;
+  String? _cal;
   bool _borrado = false;
   bool _guardado = false;
 
@@ -62,6 +64,7 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
       _rep = Repeticion.ninguna;
       _aviso = _todoElDia ? null : 10;
       _color = 1;
+      _cal = ref.read(prefsCalendariosProvider).porDefecto;
     } else {
       _todoElDia = ev.allDay;
       if (ev.allDay) {
@@ -79,6 +82,7 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
       _aviso = ev.alertMinutes;
       _alarma = ev.alarm;
       _color = ev.color;
+      _cal = ev.calendarId;
     }
   }
 
@@ -98,7 +102,8 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
         _rep.codigo != ev.repeat ||
         _aviso != ev.alertMinutes ||
         (_aviso != null && _alarma) != ev.alarm ||
-        _color != ev.color;
+        _color != ev.color ||
+        _cal != ev.calendarId;
   }
 
   Future<void> _guardar() async {
@@ -120,7 +125,9 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
         repeticion: _rep,
         avisoMinutos: _aviso,
         alarma: _aviso != null && _alarma,
+        calendario: _cal,
       );
+      await ref.read(prefsCalendariosProvider.notifier).usar(_cal);
     } else if (_cambiado) {
       await _repo.editar(
         e!.id,
@@ -136,6 +143,7 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
         repeticion: _rep,
         avisoMinutos: _aviso,
         alarma: _aviso != null && _alarma,
+        calendario: _cal,
       );
     }
   }
@@ -218,6 +226,9 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
   @override
   Widget build(BuildContext context) {
     final p = Paleta.de(context);
+    final cals = ref.watch(calendariosProvider).value ?? const <Calendar>[];
+    final cal = cals.where((c) => c.id == _cal).firstOrNull;
+    final colorActual = colorElegible(cal?.color ?? _color);
 
     Widget fila(IconData icono, String texto, Widget control) => ConstrainedBox(
           constraints: const BoxConstraints(minHeight: tactil),
@@ -269,7 +280,7 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
               Container(
                 width: 12,
                 height: 12,
-                decoration: BoxDecoration(color: colorElegible(_color), shape: BoxShape.circle),
+                decoration: BoxDecoration(color: colorActual, shape: BoxShape.circle),
               ),
               const SizedBox(width: Esp.x3),
               Expanded(
@@ -353,8 +364,44 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
                     style: Tipo.secundario.copyWith(color: p.secundario)),
               ),
             Divider(color: p.linea),
-            fila(LucideIcons.palette, 'Color', const SizedBox.shrink()),
-            SelectorColor(seleccionado: _color, onChanged: (i) => setState(() => _color = i)),
+            fila(
+              LucideIcons.calendarDays,
+              'Calendario',
+              PopupMenuButton<String>(
+                key: const ValueKey('elegir-calendario'),
+                tooltip: 'Elegir calendario',
+                onSelected: (v) async {
+                  if (v == '+') {
+                    final id = await crearCalendario(context, ref);
+                    if (id != null && mounted) setState(() => _cal = id);
+                  } else {
+                    setState(() => _cal = v.isEmpty ? null : v);
+                  }
+                },
+                itemBuilder: (_) => [
+                  for (final c in cals) opcionMenu(c.id, c.id == _cal ? LucideIcons.check : LucideIcons.circle, c.name),
+                  opcionMenu('', cal == null ? LucideIcons.check : LucideIcons.circleDashed, 'Sin calendario'),
+                  opcionMenu('+', LucideIcons.plus, 'Nuevo calendario…'),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Esp.x2, vertical: Esp.x2),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 10, height: 10, decoration: BoxDecoration(color: colorActual, shape: BoxShape.circle)),
+                    const SizedBox(width: Esp.x2),
+                    Flexible(
+                      child: Text(cal?.name ?? 'Sin calendario',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: Tipo.texto.copyWith(color: p.texto)),
+                    ),
+                    const SizedBox(width: Esp.x1),
+                    Icon(LucideIcons.chevronsUpDown, size: 16, color: p.secundario),
+                  ]),
+                ),
+              ),
+            ),
+            if (cal == null) ...[
+              fila(LucideIcons.palette, 'Color', const SizedBox.shrink()),
+              SelectorColor(seleccionado: _color, onChanged: (i) => setState(() => _color = i)),
+            ],
             const SizedBox(height: Esp.x3),
             TextField(
               controller: _notas,

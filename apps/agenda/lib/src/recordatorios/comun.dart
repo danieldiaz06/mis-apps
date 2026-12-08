@@ -35,8 +35,10 @@ String? textoVencimiento(Reminder r) {
   return r.tieneHora ? '${fechaCorta(f)}, ${horaTexto(r.dueAt!)}' : fechaCorta(f);
 }
 
-/// Diálogo para crear o editar una lista: nombre y color.
-Future<(String, int)?> pedirLista(BuildContext context, {String nombre = '', int color = 0, bool nueva = true}) {
+/// Diálogo para crear o editar una lista (o un calendario): nombre y color.
+Future<(String, int)?> pedirLista(BuildContext context,
+    {String nombre = '', int color = 0, bool nueva = true, bool calendario = false}) {
+  final cosa = calendario ? 'calendario' : 'lista';
   final c = TextEditingController(text: nombre);
   var elegido = color;
   return showDialog<(String, int)>(
@@ -48,14 +50,14 @@ Future<(String, int)?> pedirLista(BuildContext context, {String nombre = '', int
       }
 
       return AlertDialog(
-        title: Text(nueva ? 'Nueva lista' : 'Editar lista'),
+        title: Text(nueva ? (calendario ? 'Nuevo calendario' : 'Nueva lista') : 'Editar $cosa'),
         content: SizedBox(
           width: 360,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             TextField(
               controller: c,
               autofocus: true,
-              decoration: const InputDecoration(hintText: 'Nombre de la lista'),
+              decoration: InputDecoration(hintText: calendario ? 'Nombre (p. ej. Universidad)' : 'Nombre de la lista'),
               onSubmitted: (_) => enviar(),
             ),
             const SizedBox(height: Esp.x4),

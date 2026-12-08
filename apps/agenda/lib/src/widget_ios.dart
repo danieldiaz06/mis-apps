@@ -71,9 +71,9 @@ class _PublicadorWidgetState extends ConsumerState<PublicadorWidget> {
   void initState() {
     super.initState();
     if (!_activo) return;
-    for (final p in [eventosProvider, recordatoriosProvider, listasProvider]) {
-      ref.listenManual(p, (_, _) => _programar(), fireImmediately: true);
-    }
+    ref.listenManual(eventosProvider, (_, _) => _programar(), fireImmediately: true);
+    ref.listenManual(recordatoriosProvider, (_, _) => _programar(), fireImmediately: true);
+    ref.listenManual(listasProvider, (_, _) => _programar(), fireImmediately: true);
   }
 
   void _programar() {

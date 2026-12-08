@@ -4,6 +4,7 @@ import 'package:agenda/src/calendario/mes.dart';
 import 'package:agenda/src/calendario/rejilla.dart';
 import 'package:datos/datos.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pruebas/pruebas.dart';
@@ -176,4 +177,61 @@ void main() {
       });
     }
   }
+
+  group('calendarios', () {
+    testWidgets('crear un calendario y ocultarlo esconde sus eventos', (tester) async {
+      final n = await abrir(tester);
+      await tester.tap(find.byKey(const ValueKey('calendarios')));
+      await asentar(tester);
+      await tester.tap(find.byKey(const ValueKey('nuevo-calendario')));
+      await asentar(tester);
+      await tester.enterText(find.byType(TextField).last, 'Universidad');
+      await tester.tap(find.text('Crear'));
+      await asentar(tester);
+      final cal = (await real(tester, () => n.eventos.calendarios().first)).single;
+      expect(cal.name, 'Universidad');
+      if (conCapturas) await capturar('calendario_1440_claro_calendarios');
+      await tester.tap(find.byTooltip('Cerrar'));
+      await asentar(tester);
+
+      final hoy = Tiempo.hoy();
+      await real(tester, () => n.eventos.crear(
+          titulo: 'Clase de Cálculo', todoElDia: false, inicio: hoy.aLas(12, 0), fin: hoy.aLas(13, 0), calendario: cal.id));
+      await asentar(tester);
+      expect(find.text('Clase de Cálculo'), findsWidgets);
+
+      await tester.tap(find.byKey(const ValueKey('calendarios')));
+      await asentar(tester);
+      await tester.tap(find.byKey(ValueKey('ver-${cal.id}')));
+      await asentar(tester);
+      await tester.tap(find.byTooltip('Cerrar'));
+      await asentar(tester);
+      expect(find.text('Clase de Cálculo'), findsNothing);
+      expect(find.text('Reunión de equipo'), findsWidgets, reason: 'los eventos sin calendario siguen');
+      sinErrores(tester);
+    });
+
+    testWidgets('el editor permite elegir calendario y toma su color', (tester) async {
+      final n = await abrir(tester);
+      final ent = await real(tester, () => n.eventos.crearCalendario('Entrenos', 4));
+      await asentar(tester);
+      await tester.tap(find.byTooltip('Nuevo evento (Ctrl+N)'));
+      await asentar(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Nuevo evento'), 'Pádel');
+      final selector = find.byKey(const ValueKey('elegir-calendario'));
+      await tester.ensureVisible(selector);
+      await tester.tap(selector);
+      await asentar(tester);
+      await tester.tap(find.text('Entrenos').last);
+      await asentar(tester);
+      expect(find.text('Color'), findsNothing, reason: 'el color lo pone el calendario');
+      if (conCapturas) await capturar('calendario_1440_claro_editor_calendario');
+      await tester.tap(find.text('Añadir'));
+      await asentar(tester);
+      final e = await evento(tester, n, 'Pádel');
+      expect([e.calendarId, e.color], [ent, 4]);
+      expect(ProviderScope.containerOf(tester.element(find.byType(AppAgenda))).read(prefsCalendariosProvider).porDefecto, ent, reason: 'el siguiente evento lo usa');
+      sinErrores(tester);
+    });
+  });
 }

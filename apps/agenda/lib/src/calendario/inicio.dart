@@ -3,6 +3,7 @@ import 'package:diseno/diseno.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'calendarios.dart';
 import 'comun.dart';
 import 'editor_evento.dart';
 import 'mes.dart';
@@ -167,6 +168,13 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
         ),
         acciones: [
           if (!compacta && !_buscando) ...[navegacion, const SizedBox(width: Esp.x2)],
+          if (!_buscando)
+            BotonIcono(
+              key: const ValueKey('calendarios'),
+              icono: LucideIcons.layers,
+              ayuda: 'Calendarios',
+              onPressed: () => abrirCalendarios(context),
+            ),
           BotonIcono(
             icono: _buscando ? LucideIcons.x : LucideIcons.search,
             ayuda: _buscando ? 'Cerrar búsqueda (Esc)' : 'Buscar (Ctrl+F)',

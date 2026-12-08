@@ -43,7 +43,7 @@ codigo=$(curl -s -o /dev/null -w '%{http_code}' "$MCP" -H 'Content-Type: applica
 echo "✔ notificación 202"
 
 n=$(llamar "$MCP" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq '.result.tools | length')
-[ "$n" = 15 ] || fallo "tools/list devolvió $n herramientas"
+[ "$n" = 17 ] || fallo "tools/list devolvió $n herramientas"
 echo "✔ tools/list ($n)"
 
 r=$(llamar "$MCP" '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"crear_evento","arguments":{"titulo":"Revisión del coche","inicio":"2026-12-10T09:30","lugar":"Taller"}}}')

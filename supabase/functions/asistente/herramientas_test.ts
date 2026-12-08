@@ -11,7 +11,7 @@ type Fila = Record<string, unknown>;
 
 const DEFECTOS: Record<string, Fila> = {
   events: {
-    title: "", location: "", notes: "", color: 0, all_day: false, start_at: null, end_at: null,
+    calendar_id: null, title: "", location: "", notes: "", color: 0, all_day: false, start_at: null, end_at: null,
     start_date: null, end_date: null, repeat: "none", alert_minutes: null, alarm: false,
   },
   reminders: {
@@ -21,6 +21,7 @@ const DEFECTOS: Record<string, Fila> = {
   reminder_lists: { name: "", color: 0, sort_order: 0 },
   notes: { folder_id: null, title: "", content: "", pinned: false, trashed_at: null },
   folders: { name: "" },
+  calendars: { name: "", color: 0, sort_order: 0 },
 };
 
 class Consulta {
@@ -214,4 +215,22 @@ Deno.test("los datos no válidos dan un error claro", async () => {
   await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "", inicio: "2026-12-10T10:00" }), ErrorUso);
   await assertRejects(() => ag.ejecutar("ver_agenda", { desde: "2026-01-01", hasta: "2026-12-31" }), ErrorUso, "92");
   await assertRejects(() => ag.ejecutar("editar_evento", { id: "no-es-un-id" }), ErrorUso, "no válido");
+});
+
+Deno.test("calendarios: crear, poner un evento en uno (toma su color) y sacarlo", async () => {
+  const { ag, otro } = preparar();
+  await ag.ejecutar("crear_calendario", { nombre: "Universidad", color: "morado" });
+  await assertRejects(() => ag.ejecutar("crear_calendario", { nombre: "universidad" }), ErrorUso, "Ya hay");
+  const v: Cualquiera = await ag.ejecutar("ver_calendarios", {});
+  assertEquals(v.calendarios.map((c: Cualquiera) => [c.nombre, c.color]), [["Universidad", "morado"]]);
+  const c: Cualquiera = await ag.ejecutar("crear_evento", {
+    titulo: "Examen de Cálculo", inicio: "2026-12-15T09:00", calendario: "universidad", color: "rojo",
+  });
+  assertEquals([c.creado.calendario, c.creado.color], ["Universidad", "morado"]);
+  const g: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-12-15", hasta: "2026-12-15" });
+  assertEquals(g.dias[0].eventos[0].calendario, "Universidad");
+  const e: Cualquiera = await ag.ejecutar("editar_evento", { id: c.creado.id, calendario: "" });
+  assertEquals(e.actualizado.calendario, undefined);
+  await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "X", inicio: "2026-12-15", calendario: "OJE" }), ErrorUso, "Existen: Universidad");
+  assertEquals(((await otro.ejecutar("ver_calendarios", {})) as Cualquiera).calendarios, []);
 });

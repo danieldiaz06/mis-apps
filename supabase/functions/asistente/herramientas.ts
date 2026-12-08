@@ -79,6 +79,7 @@ export const HERRAMIENTAS = [
         todo_el_dia: bool("Evento de día completo"),
         lugar: txt("Lugar"),
         notas: txt("Notas"),
+        calendario: txt("Nombre o id del calendario (Universidad, Personal…). Si se da, el evento toma su color."),
         color,
         repetir,
         aviso_minutos: { type: "integer", minimum: 0, description: "Avisar estos minutos antes (0 = a la hora). Sin valor, sin aviso." },
@@ -103,6 +104,7 @@ export const HERRAMIENTAS = [
         todo_el_dia: bool("Evento de día completo"),
         lugar: txt("Lugar"),
         notas: txt("Notas"),
+        calendario: txt("Nombre o id del calendario; \"\" lo saca del calendario"),
         color,
         repetir,
         aviso_minutos: { type: "integer", minimum: -1, description: "Minutos antes; -1 quita el aviso" },
@@ -117,6 +119,18 @@ export const HERRAMIENTAS = [
     description: "Elimina un evento (toda la serie si es repetido). Confírmalo con el usuario antes si no lo pidió claramente.",
     inputSchema: { type: "object", properties: { id: txt("id del evento") }, required: ["id"] },
     annotations: { title: "Borrar evento", readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  },
+  {
+    name: "ver_calendarios",
+    description: "Lista los calendarios del usuario (p. ej. Universidad, Entrenos, Personal) con su color.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { title: "Ver calendarios", readOnlyHint: true },
+  },
+  {
+    name: "crear_calendario",
+    description: "Crea un calendario nuevo para agrupar eventos. Pregunta antes al usuario si no lo pidió.",
+    inputSchema: { type: "object", properties: { nombre: txt("Nombre"), color }, required: ["nombre"] },
+    annotations: { title: "Crear calendario", readOnlyHint: false, destructiveHint: false },
   },
   {
     name: "ver_recordatorios",
@@ -295,8 +309,9 @@ const ahora = () => new Date().toISOString();
 
 // ---------- Formato de salida ----------
 
-function eventoSalida(e: Fila) {
+function eventoSalida(e: Fila, calendarios?: Map<string, string>) {
   const o: Fila = { id: e.id, titulo: e.title };
+  if (e.calendar_id && calendarios?.has(e.calendar_id as string)) o.calendario = calendarios.get(e.calendar_id as string);
   if (e.all_day) {
     o.todo_el_dia = true;
     o.inicio = e.start_date;
@@ -369,7 +384,12 @@ export class Agenda {
     return new Map(l.map((x) => [x.id as string, x.name as string]));
   }
 
-  private async resolver(t: "reminder_lists" | "folders", valor: string, que: string): Promise<string | null> {
+  private async mapaCalendarios(): Promise<Map<string, string>> {
+    const l = await this.vivos("calendars", "id,name");
+    return new Map(l.map((x) => [x.id as string, x.name as string]));
+  }
+
+  private async resolver(t: "reminder_lists" | "folders" | "calendars", valor: string, que: string): Promise<string | null> {
     if (valor === "") return null;
     const filas = await this.vivos(t, "id,name");
     const v = sinTildes(valor);
@@ -388,6 +408,8 @@ export class Agenda {
       case "crear_evento": return await this.crearEvento(a);
       case "editar_evento": return await this.editarEvento(a);
       case "borrar_evento": return await this.borrarEvento(a);
+      case "ver_calendarios": return await this.verCalendarios();
+      case "crear_calendario": return await this.crearCalendario(a);
       case "ver_recordatorios": return await this.verRecordatorios(a);
       case "crear_recordatorio": return await this.crearRecordatorio(a);
       case "editar_recordatorio": return await this.editarRecordatorio(a);
@@ -416,13 +438,14 @@ export class Agenda {
     const dias = new Map<string, { eventos: Fila[]; recordatorios: Fila[] }>();
     for (let f = desde; f <= hasta; f = sumarDias(f, 1)) dias.set(f, { eventos: [], recordatorios: [] });
 
+    const cals = await this.mapaCalendarios();
     for (const e of await this.vivos("events")) {
       const rep = (e.repeat as Repeticion) ?? "none";
       if (e.all_day) {
         const ini = e.start_date as string, fin = e.end_date as string;
         const dur = diasEntre(ini, fin);
         for (const f of ocurrenciasEnRango(ini, rep, desde, hasta, dur)) {
-          const o = { ...eventoSalida(e), inicio: f, fin: sumarDias(f, dur) };
+          const o = { ...eventoSalida(e, cals), inicio: f, fin: sumarDias(f, dur) };
           dias.get(f < desde ? desde : f)!.eventos.push(o);
         }
       } else {
@@ -430,7 +453,7 @@ export class Agenda {
         const dur = diasEntre(ini.slice(0, 10), fin.slice(0, 10));
         const durRango = dur > 0 && fin.slice(11) === "00:00" ? dur - 1 : dur;
         for (const f of ocurrenciasEnRango(ini.slice(0, 10), rep, desde, hasta, durRango)) {
-          const o = { ...eventoSalida(e), inicio: `${f}T${ini.slice(11)}`, fin: `${sumarDias(f, dur)}T${fin.slice(11)}` };
+          const o = { ...eventoSalida(e, cals), inicio: `${f}T${ini.slice(11)}`, fin: `${sumarDias(f, dur)}T${fin.slice(11)}` };
           dias.get(f < desde ? desde : f)!.eventos.push(o);
         }
       }
@@ -466,7 +489,9 @@ export class Agenda {
     const q = sinTildes(texto(a, "texto", { requerido: true, max: 200 })!);
     const hay = (...xs: unknown[]) => xs.some((x) => typeof x === "string" && sinTildes(x).includes(q));
     const listas = await this.mapaListas();
-    const eventos = (await this.vivos("events")).filter((e) => hay(e.title, e.location, e.notes)).slice(0, 30).map(eventoSalida);
+    const cals = await this.mapaCalendarios();
+    const eventos = (await this.vivos("events")).filter((e) => hay(e.title, e.location, e.notes)).slice(0, 30)
+      .map((e) => eventoSalida(e, cals));
     const recordatorios = (await this.vivos("reminders")).filter((r) => hay(r.title, r.notes)).slice(0, 30)
       .map((r) => recordatorioSalida(r, listas));
     const notas = (await this.vivos("notes")).filter((n) => !n.trashed_at && hay(n.title, n.content)).slice(0, 30)
@@ -538,27 +563,57 @@ export class Agenda {
     return c;
   }
 
+  /** Calendario del evento: fija calendar_id y copia su color (como la app). */
+  private async calendarioEvento(a: Args): Promise<Fila> {
+    const v = texto(a, "calendario");
+    if (v === undefined) return {};
+    const id = await this.resolver("calendars", v, "ningún calendario llamado");
+    if (!id) return { calendar_id: null };
+    const c: Fila[] = comprobar(await this.tabla("calendars").select("color").eq("user_id", this.uid).eq("id", id).limit(1));
+    return { calendar_id: id, color: c[0].color };
+  }
+
   async crearEvento(a: Args) {
     texto(a, "titulo", { requerido: true });
     texto(a, "inicio", { requerido: true });
-    const fila = { ...this.camposEvento(a), ...this.tiempoEvento(a) };
+    const fila = { ...this.camposEvento(a), ...this.tiempoEvento(a), ...(await this.calendarioEvento(a)) };
     if (fila.alarm && (fila.alert_minutes === undefined || fila.alert_minutes === null)) fila.alert_minutes = 0;
     const id = await this.insertar("events", fila);
-    return { creado: eventoSalida(await this.uno("events", id, "evento")) };
+    return { creado: eventoSalida(await this.uno("events", id, "evento"), await this.mapaCalendarios()) };
   }
 
   async editarEvento(a: Args) {
     const previo = await this.uno("events", a.id, "evento");
-    const cambios = { ...this.camposEvento(a), ...this.tiempoEvento(a, previo) };
+    const cambios = { ...this.camposEvento(a), ...this.tiempoEvento(a, previo), ...(await this.calendarioEvento(a)) };
     if (!Object.keys(cambios).length) throw new ErrorUso("No has indicado nada que cambiar.");
     await this.cambiar("events", previo.id as string, cambios);
-    return { actualizado: eventoSalida(await this.uno("events", previo.id, "evento")) };
+    return { actualizado: eventoSalida(await this.uno("events", previo.id, "evento"), await this.mapaCalendarios()) };
   }
 
   async borrarEvento(a: Args) {
     const e = await this.uno("events", a.id, "evento");
     await this.cambiar("events", e.id as string, { deleted_at: ahora() });
     return { borrado: eventoSalida(e) };
+  }
+
+  // ----- Calendarios -----
+
+  async verCalendarios() {
+    const l = await this.vivos("calendars", "id,name,color,sort_order");
+    return {
+      calendarios: l.sort((x, y) => (x.sort_order as number) - (y.sort_order as number))
+        .map((c) => ({ id: c.id, nombre: c.name, color: COLORES[c.color as number] ?? "azul" })),
+    };
+  }
+
+  async crearCalendario(a: Args) {
+    const nombre = texto(a, "nombre", { requerido: true, max: 100 })!;
+    const existentes = await this.vivos("calendars", "id,name");
+    if (existentes.some((c) => sinTildes(c.name as string) === sinTildes(nombre))) {
+      throw new ErrorUso(`Ya hay un calendario «${nombre}».`);
+    }
+    const id = await this.insertar("calendars", { name: nombre, color: colorDe(a) ?? 0, sort_order: existentes.length });
+    return { creado: { id, nombre } };
   }
 
   // ----- Recordatorios -----
