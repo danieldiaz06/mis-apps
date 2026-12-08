@@ -2,7 +2,7 @@
 -- Se ejecuta con: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(24);
 
 insert into auth.users (id, email, aud, role)
 values
