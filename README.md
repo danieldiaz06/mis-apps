@@ -46,6 +46,16 @@ Ctrl+1 Hoy · Ctrl+2 Calendario · Ctrl+3 Recordatorios · Ctrl+4 Notas · Ctrl+
 
 En un recordatorio con hora o un evento con aviso, activa **"Sonar como alarma"**. En iPhone con iOS 26 suena como una alarma del Reloj aunque esté en silencio; en Windows la notificación se queda en pantalla y repite el sonido hasta pulsar "Parar".
 
+## Usar la agenda desde Claude (u otra IA)
+
+La agenda tiene un conector MCP: tu asistente puede ver y cambiar eventos, recordatorios y notas cuando se lo pides («apúntame el dentista el jueves a las 17:30», «¿qué tengo la semana que viene?»).
+
+1. En la app, pulsa el icono del robot (abajo en la barra lateral, junto a sincronizar) › **Crear enlace** › **Copiar enlace**. El enlace solo se muestra una vez.
+2. En Claude, en el PC (app de escritorio o claude.ai): **Ajustes › Conectores › Añadir conector personalizado**, pega el enlace y guarda.
+3. Listo: el conector queda en tu cuenta de Claude y funciona también en la app de Claude del iPhone (actívalo en el chat con el botón de herramientas si no aparece).
+
+Quien tenga el enlace puede cambiar tu agenda: no lo compartas. Desde la misma ventana de la app ves cuándo se usó cada enlace y puedes desactivarlo.
+
 ## Desarrollo
 
 - Flutter estable, Riverpod, go_router, Drift, Supabase, flutter_local_notifications.
