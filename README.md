@@ -7,6 +7,7 @@ Una app personal en español: **Hoy** (lo del día en un vistazo), **Calendario*
 Cada push a `main` compila todo en GitHub Actions y publica la versión **"ultima"** en *Releases*:
 
 - `Agenda-Setup.exe` (instalador de Windows)
+- `Agenda.apk` (Android)
 - `Agenda.ipa` (iPhone)
 
 ## Instalar en Windows
@@ -16,6 +17,12 @@ Cada push a `main` compila todo en GitHub Actions y publica la versión **"ultim
 3. Para actualizar, abre el `Agenda-Setup.exe` nuevo: sustituye la versión anterior y conserva tus datos.
 4. Para desinstalar: Configuración → Aplicaciones → Aplicaciones instaladas → Agenda.
 5. Si usabas la versión portable (la carpeta del ZIP), puedes borrar esa carpeta: tus datos no estaban ahí.
+
+## Instalar en Android
+
+1. Descarga `Agenda.apk` en el móvil y ábrelo. Android pedirá permitir «instalar apps de origen desconocido» para tu navegador o gestor de archivos: acéptalo.
+2. Para actualizar, instala el `Agenda.apk` nuevo encima: se conservan tus datos (todas las versiones van firmadas con la misma clave).
+3. La primera vez, permite las notificaciones. Las alarmas suenan aunque el móvil esté en silencio.
 
 ## Instalar en iPhone (con Sideloadly y un Apple ID gratuito)
 
