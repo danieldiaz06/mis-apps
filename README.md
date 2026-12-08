@@ -1,17 +1,17 @@
-# Mis apps
+# Agenda
 
-Tres apps personales en español que comparten cuenta, diseño y datos sincronizados: **Notas**, **Recordatorios** y **Calendario**. Funcionan sin conexión y sincronizan con Supabase cuando hay red.
+Una app personal en español con tres secciones: **Calendario**, **Recordatorios** y **Notas**. Funciona sin conexión y sincroniza con Supabase cuando hay red (misma cuenta en Windows y en iPhone).
 
 ## Descargar
 
 Cada push a `main` compila todo en GitHub Actions y publica la versión **"ultima"** en *Releases*:
 
-- `Notas-Windows.zip`, `Recordatorios-Windows.zip`, `Calendario-Windows.zip`
-- `Notas.ipa`, `Recordatorios.ipa`, `Calendario.ipa`
+- `Agenda-Windows.zip` (Windows)
+- `Agenda.ipa` (iPhone)
 
 ## Instalar en Windows
 
-1. Descarga el ZIP de la app y descomprímelo en una carpeta fija (por ejemplo `Documentos\Apps\Notas`).
+1. Descarga `Agenda-Windows.zip` y descomprímelo en una carpeta fija (por ejemplo `Documentos\Apps\Agenda`).
 2. Abre el `.exe` de dentro. Si aparece SmartScreen, pulsa "Más información" → "Ejecutar de todas formas" (la app no está firmada).
 3. Opcional: clic derecho en el `.exe` → "Anclar a Inicio".
 
@@ -23,15 +23,23 @@ Cada push a `main` compila todo en GitHub Actions y publica la versión **"ultim
 4. En el iPhone: Ajustes → General → VPN y gestión de dispositivos → tu Apple ID → *Confiar*.
 5. En iOS 16 o posterior, activa Ajustes → Privacidad y seguridad → *Modo de desarrollador* y reinicia.
 
-Con un Apple ID gratuito las apps caducan a los **7 días** y como máximo puede haber 3 instaladas a la vez: vuelve a pasarlas con Sideloadly (los datos se conservan).
+Con un Apple ID gratuito la app caduca a los **7 días**: vuelve a pasarla con Sideloadly (los datos se conservan).
 
 ## Primer uso
 
-Abre cualquiera de las apps, pulsa "Crear una cuenta" y escribe tu email y una contraseña (mínimo 6 caracteres). Confirma el email con el enlace que te llega y entra con "Entrar". Las tres apps usan la misma cuenta y, una vez dentro, funcionan también sin conexión.
+Abre la app, pulsa "Crear una cuenta" y escribe tu email y una contraseña (mínimo 6 caracteres). Confirma el email con el enlace que te llega y entra con "Entrar". Usa la misma cuenta en Windows y en iPhone; una vez dentro, funciona también sin conexión.
+
+## Atajos (Windows)
+
+Ctrl+1 Calendario · Ctrl+2 Recordatorios · Ctrl+3 Notas · Ctrl+N nuevo · Ctrl+F buscar · Esc cerrar.
+
+## Alarmas
+
+En un recordatorio con hora o un evento con aviso, activa **"Sonar como alarma"**. En iPhone con iOS 26 suena como una alarma del Reloj aunque esté en silencio; en Windows la notificación se queda en pantalla y repite el sonido hasta pulsar "Parar".
 
 ## Desarrollo
 
 - Flutter estable, Riverpod, go_router, Drift, Supabase, flutter_local_notifications.
-- `flutter analyze` y `flutter test` desde la raíz de cada app; capturas con `CAPTURAS=1 flutter test --update-goldens`.
+- `flutter analyze` y `flutter test` desde `apps/agenda` y los paquetes; capturas con `CAPTURAS=1 flutter test --update-goldens`.
 - Test de RLS: `supabase start` y `supabase test db`.
 - Estado y decisiones: `PROGRESO.md`, `DECISIONES.md`, `PENDIENTE.md`.
