@@ -1,0 +1,126 @@
+import 'package:datos/datos.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pruebas/pruebas.dart';
+import 'package:recordatorios/main.dart';
+import 'package:recordatorios/src/fila.dart';
+
+Future<void> ejemplos(Nucleo n) async {
+  final r = n.recordatorios;
+  final hoy = Tiempo.hoy();
+  final casa = await r.crearLista('Casa', 4);
+  final trabajo = await r.crearLista('Trabajo', 0);
+  await r.crearLista('Viaje a Lisboa', 6);
+  await r.crear(titulo: 'Comprar pan', lista: casa, fecha: hoy, hora: 18, minuto: 0);
+  final informe = await r.crear(
+      titulo: 'Enviar el informe trimestral al equipo de finanzas con las cifras revisadas',
+      lista: trabajo,
+      fecha: hoy.sumarDias(-1),
+      hora: 9,
+      minuto: 30,
+      prioridad: 3);
+  await r.crear(titulo: 'Revisar cifras', lista: trabajo, padre: informe);
+  await r.crear(titulo: 'Adjuntar gráficos', lista: trabajo, padre: informe);
+  await r.crear(titulo: 'Regar las plantas', lista: casa, fecha: hoy, repeticion: Repeticion.semanal);
+  await r.crear(titulo: 'Llamar al dentista', lista: casa, fecha: hoy.sumarDias(2), hora: 11, minuto: 0, prioridad: 1);
+  await r.crear(titulo: 'Reservar hotel', lista: trabajo, notas: 'Cerca del centro');
+  final hecho = await r.crear(titulo: 'Pagar la luz', lista: casa);
+  await r.completar(hecho, true);
+}
+
+void main() {
+  setUpAll(() async {
+    prepararTiempo();
+    if (conCapturas) await cargarFuentes();
+  });
+
+  testWidgets('alta rápida crea "comprar pan mañana 18:00" con fecha y hora', (tester) async {
+    pantalla(tester, ancho: 1440, alto: 900);
+    final n = await nucleoDePrueba(tester, tablasRecordatorios, datos: ejemplos);
+    await tester.pumpWidget(envolver(n, const AppRecordatorios()));
+    await asentar(tester);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Nuevo recordatorio'), 'comprar leche mañana 18:00');
+    await tester.pump();
+    expect(find.textContaining('Mañana, 18:00'), findsOneWidget, reason: 'vista previa de lo interpretado');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await asentar(tester);
+
+    final todos = await real(tester, () => n.recordatorios.todos().first);
+    final nuevo = todos.firstWhere((x) => x.title == 'comprar leche');
+    expect(nuevo.dueAt, DateTime.utc(2026, 12, 9, 17), reason: '18:00 en Madrid = 17:00 UTC');
+    expect(nuevo.listId, isNotNull, reason: 'va a la primera lista');
+    sinErrores(tester);
+  });
+
+  testWidgets('completar desde la casilla marca el recordatorio y lo quita de Hoy', (tester) async {
+    pantalla(tester, ancho: 1440, alto: 900);
+    final n = await nucleoDePrueba(tester, tablasRecordatorios, datos: ejemplos);
+    await tester.pumpWidget(envolver(n, const AppRecordatorios()));
+    await asentar(tester);
+
+    expect(find.text('Comprar pan'), findsOneWidget);
+    final casilla = find.descendant(
+        of: find.ancestor(of: find.text('Comprar pan'), matching: find.byType(FilaRecordatorio)),
+        matching: find.byType(Casilla));
+    await tester.tap(casilla.first);
+    await asentar(tester);
+
+    expect(find.text('Comprar pan'), findsNothing);
+    final todos = await real(tester, () => n.recordatorios.todos().first);
+    expect(todos.firstWhere((x) => x.title == 'Comprar pan').completedAt, isNotNull);
+  });
+
+  testWidgets('el detalle guarda los cambios al cerrarse', (tester) async {
+    pantalla(tester, ancho: 1440, alto: 900);
+    final n = await nucleoDePrueba(tester, tablasRecordatorios, datos: ejemplos);
+    await tester.pumpWidget(envolver(n, const AppRecordatorios()));
+    await asentar(tester);
+
+    await tester.tap(find.text('Comprar pan'));
+    await asentar(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Notas'), 'Integral');
+    await tester.tap(find.text('Alta'));
+    await tester.pump();
+    await tester.tap(find.text('Hecho'));
+    await asentar(tester);
+
+    final todos = await real(tester, () => n.recordatorios.todos().first);
+    final r = todos.firstWhere((x) => x.title == 'Comprar pan');
+    expect(r.notes, 'Integral');
+    expect(r.priority, 3);
+  });
+
+  for (final oscuro in [false, true]) {
+    final modo = oscuro ? 'oscuro' : 'claro';
+    for (final (ancho, alto) in [(390.0, 844.0), (1440.0, 900.0)]) {
+      testWidgets('pantallas a ${ancho.toInt()} px en $modo sin desbordes', (tester) async {
+        pantalla(tester, ancho: ancho, alto: alto, oscuro: oscuro);
+        final n = await nucleoDePrueba(tester, tablasRecordatorios, datos: ejemplos);
+        await tester.pumpWidget(envolver(n, const AppRecordatorios()));
+        await asentar(tester);
+        final nombre = '${ancho.toInt()}_$modo';
+        sinErrores(tester);
+        if (conCapturas) await capturar('${nombre}_1_inicio');
+
+        if (ancho < 600) {
+          await tester.tap(find.text('Hoy'));
+          await asentar(tester);
+          sinErrores(tester);
+          if (conCapturas) await capturar('${nombre}_2_hoy');
+          await tester.tap(find.byTooltip('Volver'));
+          await asentar(tester);
+        }
+        await tester.tap(find.text('Programados').last);
+        await asentar(tester);
+        sinErrores(tester);
+        if (conCapturas) await capturar('${nombre}_3_programados');
+
+        await tester.tap(find.textContaining('Enviar el informe').first);
+        await asentar(tester);
+        sinErrores(tester);
+        if (conCapturas) await capturar('${nombre}_4_detalle');
+      });
+    }
+  }
+}
