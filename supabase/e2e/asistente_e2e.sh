@@ -81,8 +81,23 @@ codigo=$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/tok
 [ "$codigo" = 403 ] || fallo "un token inventado devolvió $codigo"
 echo "✔ token inventado rechazado"
 
+# Widget del iPhone: GET .../widget con el enlace propio del widget (solo lectura).
+r=$(curl -sf "$MCP/widget")
+echo "$r" | jq -e '.v == 1 and (.items | length) > 0' >/dev/null || fallo "widget con enlace de IA: $r"
+WT=$(curl -sf "$API/rest/v1/rpc/widget_crear_enlace" -H "apikey: $ANON" -H "Authorization: Bearer $JWT"   -H 'Content-Type: application/json' -d '{}' | jq -r .)
+[ ${#WT} -ge 40 ] || fallo "token de widget no válido"
+r=$(curl -sf "$API/functions/v1/asistente/$WT/widget")
+echo "$r" | jq -e '.v == 1 and ([.items[] | select(.k == "r")] | length) > 0' >/dev/null || fallo "widget: $r"
+codigo=$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/$WT" -H 'Content-Type: application/json'   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+[ "$codigo" = 403 ] || fallo "el enlace del widget no debe servir para el conector (HTTP $codigo)"
+WT2=$(curl -sf "$API/rest/v1/rpc/widget_crear_enlace" -H "apikey: $ANON" -H "Authorization: Bearer $JWT"   -H 'Content-Type: application/json' -d '{}' | jq -r .)
+codigo=$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/$WT/widget")
+[ "$codigo" = 403 ] || fallo "crear otro enlace de widget debe desactivar el anterior (HTTP $codigo)"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/$WT2/widget")" = 200 ] || fallo "widget nuevo"
+echo "✔ widget (solo lectura, uno activo)"
+
 # Desactivar el enlace lo corta.
-idt=$(curl -sf "$API/rest/v1/ai_tokens?select=id" -H "apikey: $ANON" -H "Authorization: Bearer $JWT" | jq -r '.[0].id')
+idt=$(curl -sf "$API/rest/v1/ai_tokens?select=id&alcance=eq.ia" -H "apikey: $ANON" -H "Authorization: Bearer $JWT" | jq -r '.[0].id')
 curl -sf "$API/rest/v1/rpc/asistente_revocar" -H "apikey: $ANON" -H "Authorization: Bearer $JWT" \
   -H 'Content-Type: application/json' -d "{\"p_id\":\"$idt\"}" >/dev/null
 codigo=$(curl -s -o /dev/null -w '%{http_code}' "$MCP" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')

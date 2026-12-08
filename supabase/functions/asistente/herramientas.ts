@@ -28,6 +28,8 @@ export class ErrorUso extends Error {}
 
 const COLORES = ["azul", "rojo", "naranja", "amarillo", "verde", "turquesa", "morado", "rosa", "marrón", "gris"];
 const PRIORIDADES = ["ninguna", "baja", "media", "alta"];
+/** Los mismos colores que la app (packages/diseno: coloresElegibles), en el orden de COLORES. */
+const HEX = ["#0A84FF", "#FF453A", "#FF9F0A", "#E5A800", "#30D158", "#64D2FF", "#BF5AF2", "#FF375F", "#A2845E", "#8E8E93"];
 const REPETICIONES: Record<string, Repeticion> = {
   none: "none", ninguna: "none", no: "none", "": "none",
   daily: "daily", diaria: "daily", "cada día": "daily",
@@ -483,6 +485,60 @@ export class Agenda {
         })),
       nota: "Los días que no aparecen están libres.",
     };
+  }
+
+  /**
+   * Datos del widget del iPhone, en el mismo formato que deja la app en la carpeta compartida
+   * (lib/src/widget_ios.dart): eventos de los próximos [dias] días y recordatorios pendientes con fecha.
+   */
+  async datosWidget(dias = 14, ahora = Date.now()) {
+    const desde = hoy(ahora);
+    const hasta = sumarDias(desde, dias - 1);
+    const items: Fila[] = [];
+    const titulo = (t: unknown) => (typeof t === "string" && t.trim() ? t : "Sin título");
+    const ms = (iso: string) => Date.parse(iso);
+    const ultimoDia = (finMs: number) => fechaLocal(new Date(finMs - 1).toISOString());
+
+    for (const e of await this.vivos("events")) {
+      const rep = (e.repeat as Repeticion) ?? "none";
+      const col = HEX[e.color as number] ?? HEX[0];
+      if (e.all_day) {
+        const ini = e.start_date as string | null, fin = e.end_date as string | null;
+        if (!ini || !fin) continue;
+        const dur = diasEntre(ini, fin);
+        for (const f of ocurrenciasEnRango(ini, rep, desde, hasta, dur)) {
+          items.push({ k: "e", t: titulo(e.title), dia: f, ult: sumarDias(f, dur), ini: null, fin: null, col });
+        }
+      } else {
+        if (!e.start_at || !e.end_at) continue;
+        const a = ms(e.start_at as string), b = ms(e.end_at as string);
+        const ini = local(e.start_at as string);
+        const durDias = Math.max(diasEntre(ini.slice(0, 10), ultimoDia(b)), 0);
+        for (const f of ocurrenciasEnRango(ini.slice(0, 10), rep, desde, hasta, durDias)) {
+          const s = ms(aUtc(`${f}T${ini.slice(11)}`));
+          const fn = s + (b - a);
+          items.push({ k: "e", t: titulo(e.title), dia: f, ult: ultimoDia(fn), ini: s, fin: fn, col });
+        }
+      }
+    }
+
+    const colorLista = new Map<string, string>();
+    for (const l of await this.vivos("reminder_lists", "id,color")) {
+      colorLista.set(l.id as string, HEX[l.color as number] ?? HEX[0]);
+    }
+    for (const r of await this.vivos("reminders")) {
+      if (r.parent_id || r.completed_at || !(r.due_at || r.due_date)) continue;
+      const f = r.due_at ? fechaLocal(r.due_at as string) : (r.due_date as string);
+      if (f > hasta) continue;
+      items.push({
+        k: "r",
+        t: titulo(r.title),
+        dia: f,
+        ini: r.due_at ? ms(r.due_at as string) : null,
+        col: colorLista.get(r.list_id as string) ?? HEX[0],
+      });
+    }
+    return { v: 1, items };
   }
 
   async buscar(a: Args) {

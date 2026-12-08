@@ -1,5 +1,6 @@
 // Conector MCP de la Agenda para asistentes de IA (Claude, ChatGPT...).
 // URL: https://<proyecto>.supabase.co/functions/v1/asistente/<token>
+// Widget del iPhone (solo lectura): GET .../asistente/<token>/widget
 // El token se crea en la app («Conectar una IA») y aquí solo se compara su huella SHA-256.
 // Transporte: MCP «Streamable HTTP» sin estado, respuestas JSON (sin SSE).
 //
@@ -25,7 +26,7 @@ const bd = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "authorization, content-type, accept, mcp-protocol-version, mcp-session-id",
 };
 
@@ -38,17 +39,19 @@ async function huella(token: string): Promise<string> {
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** Devuelve el user_id del token, o null si no vale o está revocado. */
-async function usuarioDe(token: string): Promise<string | null> {
+type Acceso = { uid: string; alcance: string };
+
+/** Usuario y alcance («ia» o «widget») del token, o null si no vale o está revocado. */
+async function usuarioDe(token: string): Promise<Acceso | null> {
   if (!/^[A-Za-z0-9_-]{40,64}$/.test(token)) return null;
-  const { data, error } = await bd.from("ai_tokens").select("id,user_id,last_used_at")
+  const { data, error } = await bd.from("ai_tokens").select("id,user_id,last_used_at,alcance")
     .eq("token_hash", await huella(token)).is("revoked_at", null).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
   if (!data.last_used_at || Date.now() - Date.parse(data.last_used_at) > 10 * 60000) {
     await bd.from("ai_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
   }
-  return data.user_id as string;
+  return { uid: data.user_id as string, alcance: (data.alcance as string) ?? "ia" };
 }
 
 function tokenDe(req: Request): string {
@@ -110,6 +113,9 @@ async function atender(p: Peticion, agenda: Agenda): Promise<unknown | null> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method === "GET" && new URL(req.url).pathname.replace(/\/+$/, "").endsWith("/widget")) {
+    return await widget(req);
+  }
   if (req.method !== "POST") {
     return new Response("Conector MCP de Agenda: usa POST (Streamable HTTP).", {
       status: 405,
@@ -117,13 +123,15 @@ Deno.serve(async (req) => {
     });
   }
 
-  let uid: string | null;
+  let acceso: Acceso | null;
   try {
-    uid = await usuarioDe(tokenDe(req));
+    acceso = await usuarioDe(tokenDe(req));
   } catch (e) {
     console.error("token", e);
     return json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Error del servidor" } }, 500);
   }
+  // El enlace del widget solo sirve para leer sus datos.
+  const uid = acceso?.alcance === "ia" ? acceso.uid : null;
   if (!uid) {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Enlace no válido o desactivado. Crea uno nuevo en la app (Conectar una IA)." } }, 403);
   }
@@ -143,3 +151,18 @@ Deno.serve(async (req) => {
   const r = await atender(cuerpo as Peticion, agenda);
   return r === null ? new Response(null, { status: 202, headers: CORS }) : json(r);
 });
+
+/** Datos del widget del iPhone (lo de los próximos 14 días). Vale cualquier enlace activo. */
+async function widget(req: Request): Promise<Response> {
+  try {
+    const acceso = await usuarioDe(tokenDe(req));
+    if (!acceso) return json({ error: "Enlace no válido o desactivado" }, 403);
+    const r = await new Agenda(bd, acceso.uid).datosWidget();
+    return new Response(JSON.stringify(r), {
+      headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
+  } catch (e) {
+    console.error("widget", e);
+    return json({ error: "Error del servidor" }, 500);
+  }
+}

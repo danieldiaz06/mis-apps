@@ -115,11 +115,18 @@ class WidgetPlugin: NSObject, FlutterPlugin {
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "recargar" {
+      WidgetCenter.shared.reloadAllTimelines()
+      result(nil)
+      return
+    }
     guard call.method == "actualizar", let json = call.arguments as? String else {
       result(FlutterMethodNotImplemented)
       return
     }
     guard let carpeta = GrupoCompartido.carpeta else {
+      // Sin carpeta compartida el widget lee por internet: basta con pedirle que se redibuje.
+      WidgetCenter.shared.reloadAllTimelines()
       result(FlutterError(code: "sin_grupo", message: "Sin App Group", details: nil))
       return
     }

@@ -234,3 +234,30 @@ Deno.test("calendarios: crear, poner un evento en uno (toma su color) y sacarlo"
   await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "X", inicio: "2026-12-15", calendario: "OJE" }), ErrorUso, "Existen: Universidad");
   assertEquals(((await otro.ejecutar("ver_calendarios", {})) as Cualquiera).calendarios, []);
 });
+
+Deno.test("datos del widget: mismo formato que la app, solo del usuario y de los próximos 14 días", async () => {
+  const { ag, otro } = preparar();
+  const ahora = Date.parse("2026-12-08T20:00:00Z");
+  await ag.ejecutar("crear_evento", { titulo: "Clase", inicio: "2026-12-09T08:30", fin: "2026-12-09T14:30", color: "rojo" });
+  await ag.ejecutar("crear_evento", { titulo: "Festivo", inicio: "2026-12-08", fin: "2026-12-08", todo_el_dia: true });
+  await ag.ejecutar("crear_evento", { titulo: "Pádel", inicio: "2026-12-01T19:00", repetir: "semanal", color: "verde" });
+  await ag.ejecutar("crear_evento", { titulo: "Lejos", inicio: "2027-02-01T10:00" });
+  await ag.ejecutar("crear_recordatorio", { titulo: "Pan", fecha: "2026-12-09T18:00" });
+  await ag.ejecutar("crear_recordatorio", { titulo: "Vencido", fecha: "2026-12-01" });
+  await otro.ejecutar("crear_evento", { titulo: "De otro", inicio: "2026-12-09T10:00" });
+
+  const r: Cualquiera = await ag.datosWidget(14, ahora);
+  assertEquals(r.v, 1);
+  const por = (t: string) => r.items.filter((i: Cualquiera) => i.t === t);
+  assertEquals(por("Clase"), [{
+    k: "e", t: "Clase", dia: "2026-12-09", ult: "2026-12-09",
+    ini: Date.parse("2026-12-09T07:30:00Z"), fin: Date.parse("2026-12-09T13:30:00Z"), col: "#FF453A",
+  }]);
+  assertEquals(por("Festivo")[0].ini, null);
+  assertEquals(por("Pádel").map((i: Cualquiera) => i.dia), ["2026-12-08", "2026-12-15"]);
+  assertEquals(por("Pádel")[0].col, "#30D158");
+  assertEquals(por("Lejos"), []);
+  assertEquals(por("De otro"), []);
+  assertEquals(por("Pan")[0].ini, Date.parse("2026-12-09T17:00:00Z"));
+  assertEquals(por("Vencido")[0].k, "r");
+});

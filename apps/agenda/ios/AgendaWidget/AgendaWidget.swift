@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -5,7 +6,9 @@ import WidgetKit
 // - pequeño: fecha y lo siguiente;
 // - mediano: hoy a la izquierda y los próximos días a la derecha;
 // - grande: línea de horas de hoy y de mañana.
-// Los datos los deja la app en la carpeta compartida (agenda.json); el widget calcula él mismo qué toca.
+// Los datos salen de la carpeta compartida con la app (agenda.json) o, si se ha pegado el enlace
+// del widget en «Editar widget», del servidor (así funciona aunque Sideloadly no active el App Group).
+// El widget calcula él mismo qué toca en cada momento.
 
 // MARK: - Datos
 
@@ -28,7 +31,7 @@ private struct Archivo: Decodable { let items: [Elemento] }
 
 /// Resultado de leer la carpeta compartida (con el motivo si falla, para poder diagnosticarlo).
 struct Lectura {
-  enum Estado { case ok, sinGrupo, sinArchivo, ilegible }
+  enum Estado { case ok, sinGrupo, sinArchivo, ilegible, enlaceNoValido, sinConexion }
   let items: [Elemento]
   let estado: Estado
   let grupo: String
@@ -53,7 +56,43 @@ enum Almacen {
     return grupoPorDefecto
   }
 
-  static func leer() -> Lectura {
+  /// Del servidor si hay enlace; si no (o falla), de la carpeta compartida o de la última copia.
+  static func leer(enlace: String?) async -> Lectura {
+    let local = leerGrupo()
+    guard let enlace, !enlace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return local }
+    let (items, noValido) = await descargar(enlace)
+    if let items { return Lectura(items: items, estado: .ok, grupo: local.grupo) }
+    if local.estado == .ok { return local }
+    if noValido { return Lectura(items: [], estado: .enlaceNoValido, grupo: local.grupo) }
+    if let datos = UserDefaults.standard.data(forKey: claveCopia),
+       let archivo = try? JSONDecoder().decode(Archivo.self, from: datos) {
+      return Lectura(items: archivo.items, estado: .ok, grupo: local.grupo)
+    }
+    return Lectura(items: [], estado: .sinConexion, grupo: local.grupo)
+  }
+
+  private static let claveCopia = "ultimaCopia"
+
+  /// GET <enlace>/widget. Devuelve los elementos, o nil y si el enlace no vale (403/404).
+  private static func descargar(_ enlace: String) async -> ([Elemento]?, Bool) {
+    var base = enlace.trimmingCharacters(in: .whitespacesAndNewlines)
+    while base.hasSuffix("/") { base.removeLast() }
+    if !base.hasSuffix("/widget") { base += "/widget" }
+    guard let url = URL(string: base), url.scheme == "https" else { return (nil, true) }
+    let peticion = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    do {
+      let (datos, respuesta) = try await URLSession.shared.data(for: peticion)
+      let codigo = (respuesta as? HTTPURLResponse)?.statusCode ?? 0
+      if codigo == 403 || codigo == 404 { return (nil, true) }
+      guard codigo == 200, let archivo = try? JSONDecoder().decode(Archivo.self, from: datos) else { return (nil, false) }
+      UserDefaults.standard.set(datos, forKey: claveCopia)
+      return (archivo.items, false)
+    } catch {
+      return (nil, false)
+    }
+  }
+
+  static func leerGrupo() -> Lectura {
     let g = grupo
     guard let carpeta = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) else {
       return Lectura(items: [], estado: .sinGrupo, grupo: g)
@@ -175,31 +214,46 @@ struct Entrada: TimelineEntry {
   }()
 }
 
-struct Proveedor: TimelineProvider {
+/// Lo que se configura en «Editar widget».
+struct ConfigHoy: WidgetConfigurationIntent {
+  static var title: LocalizedStringResource = "Agenda"
+  static var description = IntentDescription("Pega el enlace del widget que da la app Agenda.")
+
+  @Parameter(title: "Enlace")
+  var enlace: String?
+
+  init() {}
+}
+
+struct Proveedor: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> Entrada {
     Entrada(date: Date(), lectura: Lectura(items: Entrada.ejemplo, estado: .ok, grupo: ""))
   }
 
-  func getSnapshot(in context: Context, completion: @escaping (Entrada) -> Void) {
-    let l = Almacen.leer()
-    if context.isPreview && l.items.isEmpty { completion(placeholder(in: context)); return }
-    completion(Entrada(date: Date(), lectura: l))
+  func snapshot(for configuration: ConfigHoy, in context: Context) async -> Entrada {
+    let l = await Almacen.leer(enlace: configuration.enlace)
+    if context.isPreview && l.items.isEmpty { return placeholder(in: context) }
+    return Entrada(date: Date(), lectura: l)
   }
 
-  func getTimeline(in context: Context, completion: @escaping (Timeline<Entrada>) -> Void) {
-    let l = Almacen.leer()
+  func timeline(for configuration: ConfigHoy, in context: Context) async -> Timeline<Entrada> {
+    let l = await Almacen.leer(enlace: configuration.enlace)
     let ahora = Date()
     let manana = Fechas.manana(de: ahora)
-    // Cada 15 minutos (mueve la línea de "ahora") y en cada inicio/fin de hoy.
+    let conRed = !(configuration.enlace ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    // Con enlace se vuelve a pedir al servidor cada 30 minutos; sin él, a medianoche
+    // (la app avisa al widget cuando cambia algo).
+    let hasta = conRed ? min(manana, ahora.addingTimeInterval(30 * 60)) : manana
+    // Cada 15 minutos (mueve la línea de "ahora") y en cada inicio/fin.
     var momentos = Set<Date>([ahora])
     var t = ahora.addingTimeInterval(900)
-    while t < manana { momentos.insert(t); t = t.addingTimeInterval(900) }
+    while t < hasta { momentos.insert(t); t = t.addingTimeInterval(900) }
     for e in l.items {
-      for d in [e.inicio, e.termina].compactMap({ $0 }) where d > ahora && d < manana { momentos.insert(d) }
+      for d in [e.inicio, e.termina].compactMap({ $0 }) where d > ahora && d < hasta { momentos.insert(d) }
     }
     var entradas = momentos.sorted().prefix(140).map { Entrada(date: $0, lectura: l) }
-    entradas.append(Entrada(date: manana, lectura: l))
-    completion(Timeline(entries: entradas, policy: .after(manana)))
+    if hasta == manana { entradas.append(Entrada(date: manana, lectura: l)) }
+    return Timeline(entries: entradas, policy: .after(hasta))
   }
 }
 
@@ -509,12 +563,17 @@ struct Aviso: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
       switch lectura.estado {
-      case .sinGrupo:
-        Text("El widget no puede leer la carpeta compartida").font(.system(size: 12, weight: .medium))
-        Text("Sideloadly no activó el App Group · \(lectura.grupo)").font(.system(size: 10)).foregroundStyle(.secondary)
-      case .sinArchivo:
-        Text("Abre Agenda para ver tu día").font(.system(size: 12, weight: .medium))
-        Text("Aún no hay datos en \(lectura.grupo)").font(.system(size: 10)).foregroundStyle(.secondary)
+      case .sinGrupo, .sinArchivo:
+        Text("Falta el enlace del widget").font(.system(size: 12, weight: .medium))
+        Text("En Agenda toca el botón «Widget del iPhone» y pégalo aquí: mantén pulsado › Editar widget › Enlace.")
+          .font(.system(size: 10)).foregroundStyle(.secondary)
+      case .enlaceNoValido:
+        Text("El enlace no vale").font(.system(size: 12, weight: .medium))
+        Text("Crea otro en Agenda («Widget del iPhone») y pégalo en Editar widget.")
+          .font(.system(size: 10)).foregroundStyle(.secondary)
+      case .sinConexion:
+        Text("Sin conexión").font(.system(size: 12, weight: .medium))
+        Text("Se actualizará solo en cuanto haya internet.").font(.system(size: 10)).foregroundStyle(.secondary)
       case .ilegible:
         Text("Abre Agenda para actualizar").font(.system(size: 12, weight: .medium))
       case .ok:
@@ -650,7 +709,7 @@ struct Fondo: View {
 
 struct HoyWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "AgendaHoy", provider: Proveedor()) { entrada in
+    AppIntentConfiguration(kind: "AgendaHoy", intent: ConfigHoy.self, provider: Proveedor()) { entrada in
       VistaHoy(entrada: entrada)
         .containerBackground(for: .widget) { Fondo() }
     }

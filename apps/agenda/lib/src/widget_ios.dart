@@ -63,6 +63,7 @@ class PublicadorWidget extends ConsumerStatefulWidget {
 
 class _PublicadorWidgetState extends ConsumerState<PublicadorWidget> {
   Timer? _espera;
+  Timer? _recarga;
   String? _ultimo;
 
   bool get _activo => !kIsWeb && Platform.isIOS;
@@ -94,15 +95,24 @@ class _PublicadorWidgetState extends ConsumerState<PublicadorWidget> {
     if (json == _ultimo) return;
     try {
       await PublicadorWidget.canal.invokeMethod<void>('actualizar', json);
-      _ultimo = json;
     } on PlatformException catch (_) {
-      // Sin carpeta compartida (p. ej. instalación sin App Group): el widget lo indicará.
-    } on MissingPluginException catch (_) {}
+      // Sin carpeta compartida (instalación sin App Group): el widget lee por internet.
+    } on MissingPluginException catch (_) {
+      return;
+    }
+    _ultimo = json;
+    // Si el widget lee por internet, el cambio tarda unos segundos en llegar al servidor:
+    // se le pide otra vez que se redibuje cuando ya se ha sincronizado.
+    _recarga?.cancel();
+    _recarga = Timer(const Duration(seconds: 12), () {
+      PublicadorWidget.canal.invokeMethod<void>('recargar').catchError((_) {});
+    });
   }
 
   @override
   void dispose() {
     _espera?.cancel();
+    _recarga?.cancel();
     super.dispose();
   }
 
