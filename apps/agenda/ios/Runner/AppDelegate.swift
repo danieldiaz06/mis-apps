@@ -1,3 +1,4 @@
+import CryptoKit
 import Flutter
 import UIKit
 import UserNotifications
@@ -115,6 +116,10 @@ class WidgetPlugin: NSObject, FlutterPlugin {
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "claveDispositivo" {
+      result(ClaveDispositivo.valor)
+      return
+    }
     if call.method == "recargar" {
       WidgetCenter.shared.reloadAllTimelines()
       result(nil)
@@ -161,4 +166,15 @@ enum GrupoCompartido {
   }
 
   static var carpeta: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) }
+}
+
+/// Clave de este iPhone para el widget: la calculan igual la app y el widget (AgendaWidget.swift)
+/// a partir del identificador del iPhone para este desarrollador. La app la registra en el servidor
+/// y el widget la usa para pedir sus datos, sin carpeta compartida ni enlace pegado.
+enum ClaveDispositivo {
+  static var valor: String? {
+    guard let id = UIDevice.current.identifierForVendor?.uuidString else { return nil }
+    let resumen = SHA256.hash(data: Data("agenda-widget-v1:\(id)".utf8))
+    return resumen.map { String(format: "%02x", $0) }.joined()
+  }
 }

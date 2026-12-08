@@ -48,7 +48,7 @@ begin
     raise exception 'Hace falta iniciar sesión';
   end if;
   update public.ai_tokens set revoked_at = now()
-  where user_id = v_uid and alcance = 'widget' and revoked_at is null;
+  where user_id = v_uid and alcance = 'widget' and name = 'Widget del iPhone' and revoked_at is null;
   v_token := translate(encode(extensions.gen_random_bytes(32), 'base64'), '+/=', '-_');
   insert into public.ai_tokens (user_id, name, token_hash, alcance)
   values (v_uid, 'Widget del iPhone', encode(extensions.digest(v_token, 'sha256'), 'hex'), 'widget');
@@ -58,3 +58,32 @@ $$;
 
 revoke execute on function public.widget_crear_enlace() from public, anon;
 grant execute on function public.widget_crear_enlace() to authenticated;
+
+-- Registro automático: la app y su widget calculan la misma clave a partir del identificador del
+-- iPhone, y la app la registra aquí al abrirse. Así el widget funciona sin pegar ningún enlace.
+-- Si la misma clave estaba en otra cuenta (otro usuario en el mismo iPhone), pasa a la actual.
+create or replace function public.widget_registrar(p_token text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'Hace falta iniciar sesión';
+  end if;
+  if p_token is null or p_token !~ '^[A-Za-z0-9_-]{40,64}$' then
+    raise exception 'Clave no válida';
+  end if;
+  insert into public.ai_tokens (user_id, name, token_hash, alcance)
+  values (v_uid, 'iPhone (automático)', encode(extensions.digest(p_token, 'sha256'), 'hex'), 'widget')
+  on conflict (token_hash) do update
+    set user_id = excluded.user_id, revoked_at = null
+    where public.ai_tokens.alcance = 'widget';
+end;
+$$;
+
+revoke execute on function public.widget_registrar(text) from public, anon;
+grant execute on function public.widget_registrar(text) to authenticated;

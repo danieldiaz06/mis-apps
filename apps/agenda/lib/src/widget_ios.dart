@@ -65,6 +65,7 @@ class _PublicadorWidgetState extends ConsumerState<PublicadorWidget> {
   Timer? _espera;
   Timer? _recarga;
   String? _ultimo;
+  bool _registrado = false;
 
   bool get _activo => !kIsWeb && Platform.isIOS;
 
@@ -92,6 +93,7 @@ class _PublicadorWidgetState extends ConsumerState<PublicadorWidget> {
       listas: ref.read(listasProvider).value ?? const [],
       ahora: Tiempo.ahoraUtc(),
     );
+    if (!_registrado) unawaited(_registrar());
     if (json == _ultimo) return;
     try {
       await PublicadorWidget.canal.invokeMethod<void>('actualizar', json);
@@ -107,6 +109,22 @@ class _PublicadorWidgetState extends ConsumerState<PublicadorWidget> {
     _recarga = Timer(const Duration(seconds: 12), () {
       PublicadorWidget.canal.invokeMethod<void>('recargar').catchError((_) {});
     });
+  }
+
+  /// Registra este iPhone en la cuenta para que el widget pueda pedir sus datos al servidor
+  /// sin configurar nada (lo necesita si la carpeta compartida no está activa).
+  Future<void> _registrar() async {
+    final cliente = ref.read(nucleoProvider).cliente;
+    if (cliente == null || cliente.auth.currentUser == null) return;
+    _registrado = true;
+    try {
+      final clave = await PublicadorWidget.canal.invokeMethod<String>('claveDispositivo');
+      if (clave == null) return;
+      await cliente.rpc<void>('widget_registrar', params: {'p_token': clave});
+      await PublicadorWidget.canal.invokeMethod<void>('recargar');
+    } catch (_) {
+      _registrado = false; // se reintenta en el próximo cambio
+    }
   }
 
   @override

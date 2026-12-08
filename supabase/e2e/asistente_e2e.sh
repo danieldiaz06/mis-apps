@@ -95,6 +95,12 @@ codigo=$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/$WT
 [ "$codigo" = 403 ] || fallo "crear otro enlace de widget debe desactivar el anterior (HTTP $codigo)"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/$WT2/widget")" = 200 ] || fallo "widget nuevo"
 echo "✔ widget (solo lectura, uno activo)"
+CLAVE=$(printf 'clave-de-dispositivo-de-prueba' | sha256sum | cut -c1-64)
+curl -sf "$API/rest/v1/rpc/widget_registrar" -H "apikey: $ANON" -H "Authorization: Bearer $JWT"   -H 'Content-Type: application/json' -d "{\"p_token\":\"$CLAVE\"}" >/dev/null || fallo "widget_registrar"
+curl -sf "$API/rest/v1/rpc/widget_registrar" -H "apikey: $ANON" -H "Authorization: Bearer $JWT"   -H 'Content-Type: application/json' -d "{\"p_token\":\"$CLAVE\"}" >/dev/null || fallo "widget_registrar dos veces"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/$CLAVE/widget")" = 200 ] || fallo "widget con clave registrada"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$API/functions/v1/asistente/$WT2/widget")" = 200 ] || fallo "el registro no debe desactivar el enlace"
+echo "✔ registro automático del iPhone"
 
 # Desactivar el enlace lo corta.
 idt=$(curl -sf "$API/rest/v1/ai_tokens?select=id&alcance=eq.ia" -H "apikey: $ANON" -H "Authorization: Bearer $JWT" | jq -r '.[0].id')

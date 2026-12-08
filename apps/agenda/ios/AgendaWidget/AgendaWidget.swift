@@ -1,5 +1,7 @@
 import AppIntents
+import CryptoKit
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // Widget "Hoy" de Agenda, con el aspecto del widget Calendario de Apple:
@@ -56,14 +58,43 @@ enum Almacen {
     return grupoPorDefecto
   }
 
-  /// Del servidor si hay enlace; si no (o falla), de la carpeta compartida o de la última copia.
+  /// Servidor de Supabase (lo pone la compilación en el Info.plist del widget).
+  static var servidor: String? {
+    guard let s = Bundle.main.object(forInfoDictionaryKey: "AgendaServidor") as? String,
+          s.hasPrefix("https://") else { return nil }
+    return s
+  }
+
+  /// Clave de este iPhone: la misma que calcula la app (AppDelegate.swift) y registra al abrirse.
+  static var claveDispositivo: String? {
+    guard let id = UIDevice.current.identifierForVendor?.uuidString else { return nil }
+    let resumen = SHA256.hash(data: Data("agenda-widget-v1:\(id)".utf8))
+    return resumen.map { String(format: "%02x", $0) }.joined()
+  }
+
+  static func enlacePegado(_ enlace: String?) -> String? {
+    guard let e = enlace?.trimmingCharacters(in: .whitespacesAndNewlines), !e.isEmpty else { return nil }
+    return e
+  }
+
+  /// Dirección para pedir los datos: el enlace pegado o, si no hay, la clave automática del iPhone.
+  static func direccion(_ enlace: String?) -> String? {
+    if let e = enlacePegado(enlace) { return e }
+    guard let s = servidor, let c = claveDispositivo else { return nil }
+    return "\(s)/functions/v1/asistente/\(c)"
+  }
+
+  /// Del servidor; si falla, de la carpeta compartida o de la última copia.
   static func leer(enlace: String?) async -> Lectura {
     let local = leerGrupo()
-    guard let enlace, !enlace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return local }
-    let (items, noValido) = await descargar(enlace)
+    guard let url = direccion(enlace) else { return local }
+    let (items, noValido) = await descargar(url)
     if let items { return Lectura(items: items, estado: .ok, grupo: local.grupo) }
     if local.estado == .ok { return local }
-    if noValido { return Lectura(items: [], estado: .enlaceNoValido, grupo: local.grupo) }
+    if noValido {
+      // Con la clave automática, "no válido" es que la app aún no ha registrado este iPhone.
+      return enlacePegado(enlace) != nil ? Lectura(items: [], estado: .enlaceNoValido, grupo: local.grupo) : local
+    }
     if let datos = UserDefaults.standard.data(forKey: claveCopia),
        let archivo = try? JSONDecoder().decode(Archivo.self, from: datos) {
       return Lectura(items: archivo.items, estado: .ok, grupo: local.grupo)
@@ -240,7 +271,7 @@ struct Proveedor: AppIntentTimelineProvider {
     let l = await Almacen.leer(enlace: configuration.enlace)
     let ahora = Date()
     let manana = Fechas.manana(de: ahora)
-    let conRed = !(configuration.enlace ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let conRed = Almacen.direccion(configuration.enlace) != nil
     // Con enlace se vuelve a pedir al servidor cada 30 minutos; sin él, a medianoche
     // (la app avisa al widget cuando cambia algo).
     let hasta = conRed ? min(manana, ahora.addingTimeInterval(30 * 60)) : manana
@@ -564,8 +595,8 @@ struct Aviso: View {
     VStack(alignment: .leading, spacing: 3) {
       switch lectura.estado {
       case .sinGrupo, .sinArchivo:
-        Text("Falta el enlace del widget").font(.system(size: 12, weight: .medium))
-        Text("En Agenda toca el botón «Widget del iPhone» y pégalo aquí: mantén pulsado › Editar widget › Enlace.")
+        Text("Abre Agenda una vez").font(.system(size: 12, weight: .medium))
+        Text("Si después sigue sin salir nada: en Agenda › «Widget del iPhone» copia el enlace y pégalo en Editar widget.")
           .font(.system(size: 10)).foregroundStyle(.secondary)
       case .enlaceNoValido:
         Text("El enlace no vale").font(.system(size: 12, weight: .medium))
