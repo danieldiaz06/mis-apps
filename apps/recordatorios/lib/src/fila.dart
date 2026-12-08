@@ -78,6 +78,7 @@ class FilaRecordatorio extends ConsumerWidget {
       if (venc != null)
         Text(venc, style: Tipo.secundario.copyWith(color: vencido ? rojo : p.secundario)),
       if (r.repeticion != Repeticion.ninguna) Icon(LucideIcons.repeat, size: 12, color: p.secundario),
+      if (r.alarm && r.dueAt != null) Icon(LucideIcons.alarmClock, size: 12, color: vencido ? rojo : p.acento),
       if (mostrarLista && lista != null)
         Text(lista!.name, style: Tipo.secundario.copyWith(color: color)),
       if (hijos.isNotEmpty) Text('$hechos/${hijos.length} subtareas', style: Tipo.secundario.copyWith(color: p.secundario)),

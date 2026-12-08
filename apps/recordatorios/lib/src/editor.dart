@@ -32,6 +32,7 @@ class _EditorRecordatorioState extends ConsumerState<EditorRecordatorio> {
   late TimeOfDay? _hora;
   late Repeticion _rep;
   late int _prio;
+  late bool _alarma;
   bool _borrado = false;
 
   Reminder get r => widget.inicial;
@@ -52,6 +53,7 @@ class _EditorRecordatorioState extends ConsumerState<EditorRecordatorio> {
     }
     _rep = r.repeticion;
     _prio = r.priority;
+    _alarma = r.alarm;
   }
 
   bool get _cambiado {
@@ -63,7 +65,8 @@ class _EditorRecordatorioState extends ConsumerState<EditorRecordatorio> {
         _hora?.hour != horaOriginal?.hour ||
         _hora?.minute != horaOriginal?.minute ||
         _rep != r.repeticion ||
-        _prio != r.priority;
+        _prio != r.priority ||
+        (_hora != null && _alarma) != r.alarm;
   }
 
   /// Guarda al cerrar el panel (cualquier forma de cerrarlo).
@@ -81,6 +84,7 @@ class _EditorRecordatorioState extends ConsumerState<EditorRecordatorio> {
         minuto: _fecha == null ? null : _hora?.minute,
         repeticion: _fecha == null ? Repeticion.ninguna : _rep,
         prioridad: _prio,
+        alarma: _fecha != null && _hora != null && _alarma,
       );
     }
     _titulo.dispose();
@@ -247,12 +251,21 @@ class _EditorRecordatorioState extends ConsumerState<EditorRecordatorio> {
                   onChanged: (v) => setState(() => _rep = v ?? Repeticion.ninguna),
                 ),
               ),
-              if (_hora != null)
+              if (_hora != null) ...[
+                fila(
+                  LucideIcons.alarmClock,
+                  'Sonar como alarma',
+                  Switch(value: _alarma, onChanged: (v) => setState(() => _alarma = v)),
+                ),
                 Padding(
                   padding: const EdgeInsets.only(left: 32, bottom: Esp.x1),
-                  child: Text('Recibirás un aviso a esa hora.',
+                  child: Text(
+                      _alarma
+                          ? 'Sonará como una alarma del reloj, aunque el iPhone esté en silencio.'
+                          : 'Recibirás un aviso a esa hora.',
                       style: Tipo.secundario.copyWith(color: p.secundario)),
                 ),
+              ],
             ],
             Divider(color: p.linea),
             fila(LucideIcons.flag, 'Prioridad', const SizedBox.shrink()),

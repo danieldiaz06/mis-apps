@@ -22,7 +22,7 @@ Future<void> ejemplos(Nucleo n) async {
   await r.crear(titulo: 'Revisar cifras', lista: trabajo, padre: informe);
   await r.crear(titulo: 'Adjuntar gráficos', lista: trabajo, padre: informe);
   await r.crear(titulo: 'Regar las plantas', lista: casa, fecha: hoy, repeticion: Repeticion.semanal);
-  await r.crear(titulo: 'Llamar al dentista', lista: casa, fecha: hoy.sumarDias(2), hora: 11, minuto: 0, prioridad: 1);
+  await r.crear(titulo: 'Llamar al dentista', lista: casa, fecha: hoy.sumarDias(2), hora: 11, minuto: 0, prioridad: 1, alarma: true);
   await r.crear(titulo: 'Reservar hotel', lista: trabajo, notas: 'Cerca del centro');
   final hecho = await r.crear(titulo: 'Pagar la luz', lista: casa);
   await r.completar(hecho, true);
@@ -82,6 +82,13 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Notas'), 'Integral');
     await tester.tap(find.text('Alta'));
     await tester.pump();
+    final alarma = find.descendant(
+        of: find.ancestor(of: find.text('Sonar como alarma'), matching: find.byType(Row)).first,
+        matching: find.byType(Switch));
+    await tester.ensureVisible(alarma);
+    await tester.tap(alarma);
+    await tester.pump();
+    expect(find.textContaining('aunque el iPhone esté en silencio'), findsOneWidget);
     await tester.tap(find.text('Hecho'));
     await asentar(tester);
 
@@ -89,6 +96,7 @@ void main() {
     final r = todos.firstWhere((x) => x.title == 'Comprar pan');
     expect(r.notes, 'Integral');
     expect(r.priority, 3);
+    expect(r.alarm, isTrue);
   });
 
   for (final oscuro in [false, true]) {
