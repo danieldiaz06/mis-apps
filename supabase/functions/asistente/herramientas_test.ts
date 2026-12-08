@@ -1,0 +1,217 @@
+// Pruebas de las herramientas con una base de datos en memoria que imita
+// lo que hacen Postgres (valores por defecto, trigger de updated_at, CHECK de eventos)
+// y la parte de supabase-js que se usa.
+// Ejecutar: deno test supabase/functions/asistente/
+
+import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
+import { Agenda, ErrorUso, HERRAMIENTAS } from "./herramientas.ts";
+import { aUtc, local, ocurrenciasEnRango, sumarMeses } from "./tiempo.ts";
+
+type Fila = Record<string, unknown>;
+
+const DEFECTOS: Record<string, Fila> = {
+  events: {
+    title: "", location: "", notes: "", color: 0, all_day: false, start_at: null, end_at: null,
+    start_date: null, end_date: null, repeat: "none", alert_minutes: null, alarm: false,
+  },
+  reminders: {
+    list_id: null, parent_id: null, title: "", notes: "", priority: 0, due_date: null, due_at: null,
+    repeat: "none", completed_at: null, sort_order: 0, alarm: false,
+  },
+  reminder_lists: { name: "", color: 0, sort_order: 0 },
+  notes: { folder_id: null, title: "", content: "", pinned: false, trashed_at: null },
+  folders: { name: "" },
+};
+
+class Consulta {
+  private op: "select" | "insert" | "update" = "select";
+  private filtros: ((f: Fila) => boolean)[] = [];
+  private datos?: Fila;
+  private lim = Infinity;
+  constructor(private bd: BdFalsa, private t: string) {}
+  select(_c?: string) { return this; }
+  insert(f: Fila) { this.op = "insert"; this.datos = f; return this; }
+  update(c: Fila) { this.op = "update"; this.datos = c; return this; }
+  eq(k: string, v: unknown) { this.filtros.push((f) => f[k] === v); return this; }
+  is(k: string, v: unknown) { this.filtros.push((f) => (f[k] ?? null) === v); return this; }
+  limit(n: number) { this.lim = n; return this; }
+  then<A, B>(ok: (r: { data: unknown; error: null | { message: string } }) => A, ko?: (e: unknown) => B) {
+    return Promise.resolve().then(() => this.ejecutar()).then(ok, ko);
+  }
+  private ejecutar() {
+    const tabla = (this.bd.tablas[this.t] ??= []);
+    const ahora = new Date(Date.now() + this.bd.reloj++).toISOString();
+    if (this.op === "insert") {
+      const f = { ...DEFECTOS[this.t], deleted_at: null, ...this.datos, created_at: ahora, updated_at: ahora };
+      this.bd.comprobar(this.t, f);
+      tabla.push(f);
+      return { data: null, error: null };
+    }
+    const filas = tabla.filter((f) => this.filtros.every((p) => p(f)));
+    if (this.op === "update") {
+      for (const f of filas) {
+        const nueva = { ...f, ...this.datos, updated_at: ahora, user_id: f.user_id, created_at: f.created_at };
+        this.bd.comprobar(this.t, nueva);
+        Object.assign(f, nueva);
+      }
+      return { data: null, error: null };
+    }
+    return { data: filas.slice(0, this.lim).map((f) => ({ ...f })), error: null };
+  }
+}
+
+class BdFalsa {
+  tablas: Record<string, Fila[]> = {};
+  reloj = 0;
+  from(t: string) { return new Consulta(this, t); }
+  comprobar(t: string, f: Fila) {
+    if (t === "events") {
+      const ok = f.all_day
+        ? f.start_date && f.end_date && !f.start_at && !f.end_at
+        : f.start_at && f.end_at && !f.start_date && !f.end_date;
+      if (!ok) throw new Error("violates check constraint events_check");
+    }
+    if (t === "reminders" && f.due_date && f.due_at) throw new Error("violates check constraint reminders_check");
+  }
+}
+
+const YO = "11111111-1111-1111-1111-111111111111";
+const OTRO = "22222222-2222-2222-2222-222222222222";
+
+function preparar() {
+  const bd = new BdFalsa();
+  return { bd, ag: new Agenda(bd, YO), otro: new Agenda(bd, OTRO) };
+}
+
+// deno-lint-ignore no-explicit-any
+type Cualquiera = any;
+
+Deno.test("tiempo: Madrid en invierno, verano y vuelta", () => {
+  assertEquals(aUtc("2026-12-09T10:00"), "2026-12-09T09:00:00.000Z");
+  assertEquals(aUtc("2026-07-01T10:00"), "2026-07-01T08:00:00.000Z");
+  assertEquals(aUtc("2026-07-01T10:00Z"), "2026-07-01T10:00:00.000Z");
+  assertEquals(local("2026-12-09T23:30:00Z"), "2026-12-10T00:30");
+  assertEquals(local(aUtc("2026-03-29T12:15")), "2026-03-29T12:15");
+  assertEquals(sumarMeses("2026-01-31", 1, 31), "2026-02-28");
+  assertEquals(sumarMeses("2026-01-31", 2, 31), "2026-03-31");
+  assertEquals(ocurrenciasEnRango("2026-12-01", "weekly", "2026-12-07", "2026-12-20"), ["2026-12-08", "2026-12-15"]);
+  assertEquals(ocurrenciasEnRango("2026-01-31", "monthly", "2026-04-01", "2026-04-30"), ["2026-04-30"]);
+});
+
+Deno.test("las herramientas declaran nombre, descripción y esquema", () => {
+  assertEquals(new Set(HERRAMIENTAS.map((h) => h.name)).size, HERRAMIENTAS.length);
+  for (const h of HERRAMIENTAS) {
+    assert(h.description.length > 20, h.name);
+    assertEquals(h.inputSchema.type, "object");
+  }
+});
+
+Deno.test("evento con hora: dura 1 h por defecto, se ve en la agenda y se mueve conservando la duración", async () => {
+  const { ag } = preparar();
+  const c: Cualquiera = await ag.ejecutar("crear_evento", { titulo: "Dentista", inicio: "2026-12-10T17:30", lugar: "Centro" });
+  assertEquals(c.creado.inicio, "2026-12-10T17:30");
+  assertEquals(c.creado.fin, "2026-12-10T18:30");
+  const v: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-12-08", hasta: "2026-12-14" });
+  const dia = v.dias.find((d: Cualquiera) => d.fecha === "2026-12-10");
+  assertEquals(dia.dia, "jueves");
+  assertEquals(dia.eventos[0].titulo, "Dentista");
+  const e: Cualquiera = await ag.ejecutar("editar_evento", { id: c.creado.id, inicio: "2026-12-11T09:00" });
+  assertEquals([e.actualizado.inicio, e.actualizado.fin], ["2026-12-11T09:00", "2026-12-11T10:00"]);
+  assertEquals(e.actualizado.lugar, "Centro");
+});
+
+Deno.test("evento de todo el día y repetido semanal", async () => {
+  const { ag } = preparar();
+  await ag.ejecutar("crear_evento", { titulo: "Vacaciones", inicio: "2026-12-24", fin: "2026-12-26", todo_el_dia: true });
+  await ag.ejecutar("crear_evento", { titulo: "Pádel", inicio: "2026-12-01T19:00", fin: "2026-12-01T20:30", repetir: "semanal", color: "verde" });
+  const v: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-12-20", hasta: "2026-12-31" });
+  const eventos = v.dias.flatMap((d: Cualquiera) => (d.eventos ?? []).map((e: Cualquiera) => `${e.titulo}@${e.inicio}`));
+  assertEquals(eventos, ["Pádel@2026-12-22T19:00", "Vacaciones@2026-12-24", "Pádel@2026-12-29T19:00"]);
+});
+
+Deno.test("cambiar un evento a todo el día y luego borrarlo", async () => {
+  const { ag } = preparar();
+  const c: Cualquiera = await ag.ejecutar("crear_evento", { titulo: "Feria", inicio: "2026-12-12T10:00" });
+  const e: Cualquiera = await ag.ejecutar("editar_evento", { id: c.creado.id, todo_el_dia: true });
+  assertEquals([e.actualizado.todo_el_dia, e.actualizado.inicio, e.actualizado.fin], [true, "2026-12-12", "2026-12-12"]);
+  await ag.ejecutar("borrar_evento", { id: c.creado.id });
+  const v: Cualquiera = await ag.ejecutar("ver_agenda", { desde: "2026-12-12", hasta: "2026-12-12" });
+  assertEquals(v.dias, []);
+});
+
+Deno.test("recordatorios: lista por nombre, hora, subtareas, completar y borrar", async () => {
+  const { ag, bd } = preparar();
+  await ag.ejecutar("crear_lista", { nombre: "Compras", color: "naranja" });
+  const r: Cualquiera = await ag.ejecutar("crear_recordatorio", {
+    titulo: "Comprar regalo", lista: "compras", fecha: "2026-12-20T18:00", prioridad: "alta",
+  });
+  assertEquals([r.creado.lista, r.creado.fecha, r.creado.prioridad], ["Compras", "2026-12-20T18:00", "alta"]);
+  assertEquals(bd.tablas.reminders[0].due_at, "2026-12-20T17:00:00.000Z");
+  await ag.ejecutar("crear_recordatorio", { titulo: "Envolver", padre: r.creado.id });
+  const lista: Cualquiera = await ag.ejecutar("ver_recordatorios", {});
+  assertEquals(lista.recordatorios.length, 1);
+  assertEquals(lista.recordatorios[0].subtareas[0].titulo, "Envolver");
+  assertEquals(lista.recordatorios[0].subtareas[0].lista, "Compras");
+
+  await ag.ejecutar("editar_recordatorio", { id: r.creado.id, completado: true });
+  assert(bd.tablas.reminders.every((x) => x.completed_at), "también las subtareas");
+  await ag.ejecutar("borrar_recordatorio", { id: r.creado.id });
+  assert(bd.tablas.reminders.every((x) => x.deleted_at));
+  await assertRejects(() => ag.ejecutar("crear_recordatorio", { titulo: "X", lista: "Trabajo" }), ErrorUso, "Existen: Compras");
+});
+
+Deno.test("un recordatorio que se repite pasa a la siguiente fecha al completarlo", async () => {
+  const { ag } = preparar();
+  const r: Cualquiera = await ag.ejecutar("crear_recordatorio", { titulo: "Pagar alquiler", fecha: "2026-01-31", repetir: "mensual" });
+  const e: Cualquiera = await ag.ejecutar("editar_recordatorio", { id: r.creado.id, completado: true });
+  assertEquals(e.actualizado.fecha, "2026-02-28");
+  assertEquals(e.actualizado.completado, undefined);
+  const q: Cualquiera = await ag.ejecutar("editar_recordatorio", { id: r.creado.id, fecha: "" });
+  assertEquals(q.actualizado.fecha, undefined);
+});
+
+Deno.test("la agenda muestra los recordatorios vencidos si incluye hoy", async () => {
+  const { ag } = preparar();
+  await ag.ejecutar("crear_recordatorio", { titulo: "Llamar al banco", fecha: "2020-01-01" });
+  const v: Cualquiera = await ag.ejecutar("ver_agenda", {});
+  assertEquals(v.recordatorios_vencidos[0].titulo, "Llamar al banco");
+  assertMatch(v.hoy, /^[a-záéíóúñ]+ \d{4}-\d{2}-\d{2}$/);
+});
+
+Deno.test("notas: crear, añadir al final, fijar, buscar sin tildes y mandar a la papelera", async () => {
+  const { ag } = preparar();
+  const n: Cualquiera = await ag.ejecutar("crear_nota", { titulo: "Ideas de regalo", contenido: "- Libro" });
+  await ag.ejecutar("editar_nota", { id: n.creada.id, anadir: "- Bufanda", fijada: true });
+  const l: Cualquiera = await ag.ejecutar("leer_nota", { id: n.creada.id });
+  assertEquals(l.contenido, "- Libro\n- Bufanda");
+  assertEquals(l.fijada, true);
+  const b: Cualquiera = await ag.ejecutar("buscar", { texto: "REGALO" });
+  assertEquals(b.notas.length, 1);
+  const b2: Cualquiera = await ag.ejecutar("buscar", { texto: "bufanda" });
+  assertEquals(b2.notas[0].id, n.creada.id);
+  await ag.ejecutar("borrar_nota", { id: n.creada.id });
+  await assertRejects(() => ag.ejecutar("leer_nota", { id: n.creada.id }), ErrorUso, "papelera");
+  const v: Cualquiera = await ag.ejecutar("ver_notas", {});
+  assertEquals(v.notas, []);
+});
+
+Deno.test("cada usuario solo ve y toca lo suyo", async () => {
+  const { ag, otro } = preparar();
+  const c: Cualquiera = await ag.ejecutar("crear_evento", { titulo: "Privado", inicio: "2026-12-10T10:00" });
+  const n: Cualquiera = await ag.ejecutar("crear_nota", { titulo: "Secreta" });
+  const v: Cualquiera = await otro.ejecutar("ver_agenda", { desde: "2026-12-10", hasta: "2026-12-10" });
+  assertEquals(v.dias, []);
+  assertEquals(((await otro.ejecutar("buscar", { texto: "secreta" })) as Cualquiera).notas, []);
+  await assertRejects(() => otro.ejecutar("borrar_evento", { id: c.creado.id }), ErrorUso, "No existe");
+  await assertRejects(() => otro.ejecutar("editar_nota", { id: n.creada.id, titulo: "x" }), ErrorUso, "No existe");
+});
+
+Deno.test("los datos no válidos dan un error claro", async () => {
+  const { ag } = preparar();
+  await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "X", inicio: "mañana" }), ErrorUso, "AAAA-MM-DD");
+  await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "X", inicio: "2026-12-10T10:00", fin: "2026-12-10T09:00" }), ErrorUso, "posterior");
+  await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "X", inicio: "2026-12-10T10:00", color: "fucsia" }), ErrorUso, "color");
+  await assertRejects(() => ag.ejecutar("crear_evento", { titulo: "", inicio: "2026-12-10T10:00" }), ErrorUso);
+  await assertRejects(() => ag.ejecutar("ver_agenda", { desde: "2026-01-01", hasta: "2026-12-31" }), ErrorUso, "92");
+  await assertRejects(() => ag.ejecutar("editar_evento", { id: "no-es-un-id" }), ErrorUso, "no válido");
+});

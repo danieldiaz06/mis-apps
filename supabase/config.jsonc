@@ -449,6 +449,11 @@
     }
   },
 
+  // Conector MCP para asistentes de IA: se autentica con el token de su URL, no con JWT.
+  "functions": {
+    "asistente": { "verify_jwt": false }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
