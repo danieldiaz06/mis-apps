@@ -20,7 +20,11 @@ final contadoresProvider = StreamProvider((ref) => ref.watch(notasRepoProvider).
 final notaPedidaProvider = StateProvider<String?>((ref) => null);
 
 class InicioNotas extends ConsumerStatefulWidget {
-  const InicioNotas({super.key});
+  const InicioNotas({super.key, this.empezarEnTodas = false});
+
+  /// App Notas separada: en el iPhone abre ya en «Todas las notas»; deslizando desde el
+  /// borde izquierdo se vuelve a las carpetas.
+  final bool empezarEnTodas;
 
   @override
   ConsumerState<InicioNotas> createState() => _InicioNotasState();
@@ -33,6 +37,12 @@ class _InicioNotasState extends ConsumerState<InicioNotas> {
   bool _verContenido = false;
   final _busqueda = TextEditingController();
   final _focoBusqueda = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _verContenido = widget.empezarEnTodas;
+  }
 
   @override
   void dispose() {

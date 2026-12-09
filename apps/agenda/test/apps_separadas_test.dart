@@ -43,6 +43,26 @@ void main() {
     });
   }
 
+  testWidgets('en el iPhone, Notas abre en «Todas las notas» y deslizando se vuelve a las carpetas', (tester) async {
+    await abrir(tester, AppSeparada.notas);
+    expect(find.text('Lista de la compra').hitTestable(), findsOneWidget);
+    expect(find.text('Nueva carpeta').hitTestable(), findsNothing);
+    await tester.dragFrom(const Offset(4, 400), const Offset(300, 0));
+    await asentar(tester);
+    expect(find.text('Nueva carpeta').hitTestable(), findsOneWidget);
+    sinErrores(tester);
+  });
+
+  testWidgets('en el iPhone, Recordatorios abre en «Todos» y deslizando se vuelve a las listas', (tester) async {
+    await abrir(tester, AppSeparada.recordatorios);
+    expect(find.text('Todos').hitTestable(), findsOneWidget);
+    expect(find.text('Nueva lista').hitTestable(), findsNothing);
+    await tester.dragFrom(const Offset(4, 400), const Offset(300, 0));
+    await asentar(tester);
+    expect(find.text('Nueva lista').hitTestable(), findsOneWidget);
+    sinErrores(tester);
+  });
+
   test('cada app guarda y avisa solo lo suyo', () {
     expect(AppSeparada.calendario.conAvisos, [especEvents], reason: 'los recordatorios los avisa Recordatorios');
     expect(AppSeparada.recordatorios.conAvisos, [especReminders]);

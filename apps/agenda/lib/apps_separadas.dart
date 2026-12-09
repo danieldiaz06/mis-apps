@@ -62,8 +62,8 @@ enum AppSeparada {
 
   Widget pantalla() => switch (this) {
     AppSeparada.calendario => const InicioCalendario(),
-    AppSeparada.recordatorios => const InicioRecordatorios(),
-    AppSeparada.notas => const InicioNotas(),
+    AppSeparada.recordatorios => const InicioRecordatorios(empezarEnTodos: true),
+    AppSeparada.notas => const InicioNotas(empezarEnTodas: true),
   };
 
   /// Arranca la app (el main de cada una).

@@ -9,7 +9,11 @@ import 'editor.dart';
 import 'fila.dart';
 
 class InicioRecordatorios extends ConsumerStatefulWidget {
-  const InicioRecordatorios({super.key});
+  const InicioRecordatorios({super.key, this.empezarEnTodos = false});
+
+  /// App Recordatorios separada: abre en «Todos» (en el iPhone, ya dentro de la lista;
+  /// deslizando desde el borde izquierdo se vuelve a las listas).
+  final bool empezarEnTodos;
 
   @override
   ConsumerState<InicioRecordatorios> createState() => _InicioRecordatoriosState();
@@ -20,6 +24,15 @@ class _InicioRecordatoriosState extends ConsumerState<InicioRecordatorios> {
   String? _lista;
   bool _verContenido = false;
   bool _buscando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.empezarEnTodos) {
+      _vista = VistaRecordatorios.todos;
+      _verContenido = true;
+    }
+  }
 
   final _alta = TextEditingController();
   final _focoAlta = FocusNode();
