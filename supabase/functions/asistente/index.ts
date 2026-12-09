@@ -160,7 +160,14 @@ async function widget(req: Request): Promise<Response> {
   try {
     const acceso = await usuarioDe(tokenDe(req));
     if (!acceso) return json({ error: "Enlace no válido o desactivado" }, 403);
-    const r = await new Agenda(bd, acceso.uid).datosWidget();
+    // ?tipo=recordatorios / ?tipo=notas: widgets de las apps separadas. Sin tipo: Agenda y Calendario.
+    const tipo = new URL(req.url).searchParams.get("tipo");
+    const agenda = new Agenda(bd, acceso.uid);
+    const r = tipo === "recordatorios"
+      ? await agenda.datosWidgetRecordatorios()
+      : tipo === "notas"
+      ? await agenda.datosWidgetNotas()
+      : await agenda.datosWidget();
     return new Response(JSON.stringify(r), {
       headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });

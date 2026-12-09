@@ -4,7 +4,7 @@
 // Ejecutar: deno test supabase/functions/asistente/
 
 import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
-import { Agenda, ErrorUso, HERRAMIENTAS } from "./herramientas.ts";
+import { Agenda, ErrorUso, HERRAMIENTAS, textoPlano } from "./herramientas.ts";
 import { aUtc, local, ocurrenciasEnRango, sumarMeses } from "./tiempo.ts";
 
 type Fila = Record<string, unknown>;
@@ -371,4 +371,32 @@ Deno.test("festivos y días importantes en la agenda y en el widget", async () =
   assertEquals(m.dias.find((d: Cualquiera) => d.fecha === "2026-05-03").dia_importante, "Día de la Madre");
   const w: Cualquiera = await ag.datosWidget(3, Date.parse("2026-12-24T10:00:00Z"));
   assertEquals(w.items.map((i: Cualquiera) => i.t), ["Navidad"]);
+});
+
+Deno.test("widgets de las apps Recordatorios y Notas", async () => {
+  const { ag } = preparar();
+  await ag.ejecutar("crear_lista", { nombre: "Casa", color: "naranja" });
+  await ag.ejecutar("crear_recordatorio", { titulo: "Sin fecha", lista: "casa" });
+  await ag.ejecutar("crear_recordatorio", { titulo: "Pan", fecha: "2026-12-09T18:00", lista: "casa" });
+  await ag.ejecutar("crear_recordatorio", { titulo: "Antes", fecha: "2026-12-01" });
+  const r: Cualquiera = await ag.datosWidgetRecordatorios();
+  assertEquals(r.n, 3);
+  assertEquals(r.items.map((i: Cualquiera) => i.t), ["Antes", "Pan", "Sin fecha"]);
+  assertEquals(r.items[1].l, "Casa");
+  assertEquals(r.items[1].col, "#FF9F0A");
+  assertEquals(r.items[1].ini, Date.parse("2026-12-09T17:00:00Z"));
+  assertEquals(r.items[2].dia, null);
+
+  await ag.ejecutar("crear_carpeta", { nombre: "Uni" });
+  await ag.ejecutar("crear_nota", { titulo: "Apuntes", carpeta: "uni", contenido: "# Tema 1\n- [ ] **repasar** ==ya==" });
+  await ag.ejecutar("crear_nota", { titulo: "Compra", contenido: "Compra\n- leche" });
+  const n: Cualquiera = await ag.datosWidgetNotas();
+  assertEquals(n.n, 2);
+  const apuntes = n.items.find((i: Cualquiera) => i.t === "Apuntes");
+  assertEquals(apuntes.f, "Uni");
+  assertEquals(apuntes.p, "Tema 1 repasar ya");
+  const otra = n.items.find((i: Cualquiera) => i.t === "Compra");
+  assertEquals(otra.p, "leche", "la primera línea repite el título");
+  assertEquals(otra.f, "Notas");
+  assertEquals(textoPlano("1. *uno* y [web](https://a.b)"), "uno y web");
 });

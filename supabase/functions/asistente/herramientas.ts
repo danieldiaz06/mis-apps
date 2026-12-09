@@ -32,6 +32,18 @@ export class ErrorUso extends Error {}
 
 const COLORES = ["azul", "rojo", "naranja", "amarillo", "verde", "turquesa", "morado", "rosa", "marrón", "gris"];
 const PRIORIDADES = ["ninguna", "baja", "media", "alta"];
+/** Una línea de Markdown de una nota, sin símbolos de formato (para el widget). */
+export function textoPlano(linea: string): string {
+  return linea
+    .replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+\[[ xX]?\]\s*|\[[ xX]?\]\s*|[-*+]\s+|\d+[.)]\s+)/, "")
+    .replace(/<\/?u>/g, "")
+    .replace(/(\*\*|__|==|~~|`)/g, "")
+    .replace(/(^|\W)[*_](\S(?:.*?\S)?)[*_](?=\W|$)/g, "$1$2")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[\[([^\]]*)\]\]/g, "$1")
+    .trim();
+}
+
 /** Los mismos colores que la app (packages/diseno: coloresElegibles), en el orden de COLORES. */
 const HEX = ["#0A84FF", "#FF453A", "#FF9F0A", "#E5A800", "#30D158", "#64D2FF", "#BF5AF2", "#FF375F", "#A2845E", "#8E8E93"];
 const REPETICIONES: Record<string, Repeticion> = {
@@ -696,6 +708,62 @@ export class Agenda {
       });
     }
     return { v: 1, items };
+  }
+
+  /** Widget de la app Recordatorios: lo pendiente (primero lo que tiene fecha, por fecha). */
+  async datosWidgetRecordatorios(max = 40) {
+    const listas = new Map<string, { n: string; col: string; o: number }>();
+    for (const l of await this.vivos("reminder_lists", "id,name,color,sort_order")) {
+      listas.set(l.id as string, { n: (l.name as string) || "Lista", col: HEX[l.color as number] ?? HEX[0], o: Number(l.sort_order) || 0 });
+    }
+    const pendientes = (await this.vivos("reminders")).filter((r) => !r.parent_id && !r.completed_at);
+    const clave = (r: Fila) => {
+      const dia = r.due_at ? fechaLocal(r.due_at as string) : (r.due_date as string | null);
+      return { dia, ini: r.due_at ? Date.parse(r.due_at as string) : null };
+    };
+    const filas = pendientes.map((r) => ({ r, ...clave(r), l: listas.get(r.list_id as string) }));
+    filas.sort((a, b) =>
+      (a.dia ? 0 : 1) - (b.dia ? 0 : 1) ||
+      (a.dia ?? "").localeCompare(b.dia ?? "") ||
+      (a.ini ?? 0) - (b.ini ?? 0) ||
+      (a.l?.o ?? 0) - (b.l?.o ?? 0) ||
+      (Number(a.r.sort_order) || 0) - (Number(b.r.sort_order) || 0)
+    );
+    return {
+      v: 1,
+      n: filas.length,
+      items: filas.slice(0, max).map(({ r, dia, ini, l }) => ({
+        t: typeof r.title === "string" && r.title.trim() ? r.title : "Sin título",
+        l: l?.n ?? "",
+        col: l?.col ?? HEX[0],
+        dia,
+        ini,
+      })),
+    };
+  }
+
+  /** Widget de la app Notas: las notas más recientes (las fijadas primero). */
+  async datosWidgetNotas(max = 12) {
+    const carpetas = new Map((await this.vivos("folders", "id,name")).map((c) => [c.id as string, c.name as string]));
+    const notas = (await this.vivos("notes", "id,title,content,pinned,folder_id,updated_at"))
+      .sort((x, y) => Number(y.pinned) - Number(x.pinned) || String(y.updated_at).localeCompare(String(x.updated_at)));
+    return {
+      v: 1,
+      n: notas.length,
+      items: notas.slice(0, max).map((n) => {
+        const lineas = String(n.content ?? "").split("\n").map(textoPlano).filter((x) => x);
+        const titulo = typeof n.title === "string" && n.title.trim() ? n.title.trim() : (lineas.shift() ?? "Nota nueva");
+        if (lineas[0] === titulo) lineas.shift();
+        return {
+          id: n.id,
+          t: titulo,
+          p: lineas.join(" ").slice(0, 160),
+          f: (n.folder_id && carpetas.get(n.folder_id as string)) || "Notas",
+          act: Date.parse(n.updated_at as string),
+          fij: Boolean(n.pinned),
+        };
+      }),
+    };
   }
 
   async buscar(a: Args) {

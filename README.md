@@ -10,6 +10,8 @@ Cada push a `main` compila todo en GitHub Actions y publica la versión **"ultim
 - `Agenda.apk` (Android)
 - `Agenda.ipa` (iPhone)
 
+**Prueba: también por separado.** Las mismas secciones como tres apps propias, como las de Apple, cada una con su icono y su widget: **Calendario**, **Recordatorios** y **Notas** (`Calendario-Setup.exe`, `Calendario.ipa`, `Calendario.apk`, y lo mismo para las otras dos). Usan la misma cuenta y los mismos datos que Agenda: puedes probar las dos formas y quedarte con la que más te guste.
+
 ## Instalar en Windows
 
 1. Descarga `Agenda-Setup.exe` y ábrelo. Si aparece SmartScreen, pulsa "Más información" → "Ejecutar de todas formas" (el instalador no está firmado).
