@@ -615,7 +615,7 @@ class _TiraSemana extends ConsumerWidget {
                     height: 38,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: elegido ? (esHoy ? p.acento : p.texto) : (enRango ? p.secundario.withValues(alpha: 0.25) : null),
+                      color: elegido ? (esHoy ? rojo : p.texto) : (enRango ? p.secundario.withValues(alpha: 0.25) : null),
                       shape: BoxShape.circle,
                     ),
                     child: Text(
@@ -623,7 +623,7 @@ class _TiraSemana extends ConsumerWidget {
                       style: Tipo.texto.copyWith(
                         fontSize: 19,
                         fontWeight: elegido || esHoy ? FontWeight.w700 : FontWeight.w400,
-                        color: elegido ? (esHoy ? Colors.white : p.fondo) : (esHoy ? p.acento : (finde ? p.secundario : p.texto)),
+                        color: elegido ? (esHoy ? Colors.white : p.fondo) : (esHoy ? rojo : (finde ? p.secundario : p.texto)),
                       ),
                     ),
                   ),
@@ -804,7 +804,7 @@ class _DiaMini extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Paleta.de(context);
-    final fondo = esHoy ? p.acento : (elegido ? p.seleccion : null);
+    final fondo = esHoy ? rojo : (elegido ? p.seleccion : null);
     return InkResponse(
       onTap: onTap,
       radius: 20,

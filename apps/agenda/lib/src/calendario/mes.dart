@@ -137,7 +137,7 @@ class _Celda extends ConsumerWidget {
                   width: 24,
                   height: 24,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: esHoy ? p.acento : null, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: esHoy ? rojo : null, shape: BoxShape.circle),
                   child: Text(
                     '${dia.dia}',
                     style: Tipo.secundario.copyWith(

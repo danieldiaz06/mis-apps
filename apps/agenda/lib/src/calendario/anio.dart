@@ -147,7 +147,7 @@ class _MesMini extends StatelessWidget {
           width: 15,
           height: 15,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: esHoy ? p.acento : null, shape: BoxShape.circle),
+          decoration: BoxDecoration(color: esHoy ? rojo : null, shape: BoxShape.circle),
           child: Text(
             '${f.dia}',
             style: TextStyle(

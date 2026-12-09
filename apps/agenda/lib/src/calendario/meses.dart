@@ -184,7 +184,7 @@ class _Dia extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Paleta.de(context);
     final finde = dia.diaSemana >= 6;
-    final fondo = esHoy ? p.acento : (elegido ? p.texto : null);
+    final fondo = esHoy ? rojo : (elegido ? p.texto : null);
     final numero = Container(
       width: 32,
       height: 32,

@@ -491,7 +491,7 @@ class _FilaNota extends StatelessWidget {
       final quedan = RepoNotas.diasPapelera - Tiempo.ahoraUtc().difference(nota.trashedAt!).inDays;
       aviso = quedan <= 1 ? 'Se elimina mañana' : 'Se elimina en $quedan días';
     }
-    return Padding(
+    final fila = Padding(
       padding: const EdgeInsets.symmetric(horizontal: Esp.x2, vertical: 1),
       child: Material(
         color: elegida ? p.seleccion : Colors.transparent,
@@ -545,5 +545,13 @@ class _FilaNota extends StatelessWidget {
         ),
       ),
     );
+    // Línea fina entre notas (como en Recordatorios); no se ve bajo la elegida.
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      fila,
+      Padding(
+        padding: const EdgeInsets.only(left: Esp.x5, right: Esp.x2),
+        child: Divider(height: 1, thickness: 1, color: elegida ? Colors.transparent : p.linea.withValues(alpha: 0.7)),
+      ),
+    ]);
   }
 }

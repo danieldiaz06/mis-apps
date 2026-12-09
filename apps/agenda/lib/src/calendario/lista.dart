@@ -46,7 +46,7 @@ class VistaLista extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: Esp.x4, vertical: Esp.x2),
           child: Text(
             f == hoy ? 'Hoy · ${diaConAnio(f)}' : diaConAnio(f),
-            style: Tipo.secundario.copyWith(color: f == hoy ? p.acento : p.texto, fontWeight: FontWeight.w600),
+            style: Tipo.secundario.copyWith(color: f == hoy ? rojo : p.texto, fontWeight: FontWeight.w600),
           ),
         ),
       ));

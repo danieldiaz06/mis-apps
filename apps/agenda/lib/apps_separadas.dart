@@ -21,6 +21,7 @@ enum AppSeparada {
     'Calendario',
     'calendario',
     LucideIcons.calendarDays,
+    (Color(0xFFE5484D), Color(0xFFFF6B70)),
     TipoWidget.agenda,
     // Muestra los recordatorios con fecha (como Calendario de Apple), pero sus avisos los da Recordatorios.
     [especCalendars, especEvents, especReminderLists, especReminders],
@@ -30,13 +31,25 @@ enum AppSeparada {
     'Recordatorios',
     'recordatorios',
     LucideIcons.listChecks,
+    (Color(0xFF2F6FEB), Color(0xFF5B92FF)),
     TipoWidget.recordatorios,
     [especReminderLists, especReminders],
     [especReminders],
   ),
-  notas('Notas', 'notas', LucideIcons.notebookPen, TipoWidget.notas, [especFolders, especNotes], []);
+  notas(
+    'Notas',
+    'notas',
+    LucideIcons.notebookPen,
+    (Color(0xFFC98A00), Color(0xFFF2B53A)),
+    TipoWidget.notas,
+    [especFolders, especNotes],
+    [],
+  );
 
-  const AppSeparada(this.titulo, this.nombre, this.icono, this.widget, this.tablas, this.conAvisos);
+  const AppSeparada(this.titulo, this.nombre, this.icono, this.acento, this.widget, this.tablas, this.conAvisos);
+
+  /// Color propio de la app (claro, oscuro), parecido al de su icono.
+  final (Color, Color) acento;
 
   final String titulo;
 
@@ -48,14 +61,18 @@ enum AppSeparada {
   final List<EspecTabla> conAvisos;
 
   Widget pantalla() => switch (this) {
-        AppSeparada.calendario => const InicioCalendario(),
-        AppSeparada.recordatorios => const InicioRecordatorios(),
-        AppSeparada.notas => const InicioNotas(),
-      };
+    AppSeparada.calendario => const InicioCalendario(),
+    AppSeparada.recordatorios => const InicioRecordatorios(),
+    AppSeparada.notas => const InicioNotas(),
+  };
 
   /// Arranca la app (el main de cada una).
-  Future<void> lanzar() =>
-      lanzarApp(nombre: nombre, tablas: tablas, conAvisos: conAvisos, app: AppSola(app: this));
+  Future<void> lanzar() => lanzarApp(
+    nombre: nombre,
+    tablas: tablas,
+    conAvisos: conAvisos,
+    app: AppSola(app: this),
+  );
 }
 
 /// MaterialApp de una app separada.
@@ -69,18 +86,26 @@ class AppSola extends StatefulWidget {
 }
 
 class _AppSolaState extends State<AppSola> {
-  late final _router = GoRouter(routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => PublicadorWidget(
-        tipo: widget.app.widget,
-        child: ArmazonSolo(child: widget.app.pantalla()),
+  late final _router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, state) => PublicadorWidget(
+          tipo: widget.app.widget,
+          child: ArmazonSolo(child: widget.app.pantalla()),
+        ),
       ),
-    ),
-  ]);
+    ],
+  );
 
   @override
-  Widget build(BuildContext context) => AppBase(titulo: widget.app.titulo, icono: widget.app.icono, router: _router);
+  Widget build(BuildContext context) => AppBase(
+    titulo: widget.app.titulo,
+    icono: widget.app.icono,
+    router: _router,
+    acentoClaro: widget.app.acento.$1,
+    acentoOscuro: widget.app.acento.$2,
+  );
 }
 
 /// Armazón de una sola sección: fondo y atajos de teclado (Ctrl+N, Ctrl+F, Esc).
@@ -105,25 +130,25 @@ class _ArmazonSoloState extends State<ArmazonSolo> {
 
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => _crear?.call(),
-          const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => _buscar?.call(),
-          const SingleActivator(LogicalKeyboardKey.escape): () => _cerrar?.call(),
-        },
-        child: Focus(
-          focusNode: _foco,
-          autofocus: true,
-          child: Material(
-            color: Paleta.de(context).fondo,
-            child: RegistroAtajos(
-              guardar: (crear, buscar, cerrar) {
-                _crear = crear;
-                _buscar = buscar;
-                _cerrar = cerrar;
-              },
-              child: widget.child,
-            ),
-          ),
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => _crear?.call(),
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => _buscar?.call(),
+      const SingleActivator(LogicalKeyboardKey.escape): () => _cerrar?.call(),
+    },
+    child: Focus(
+      focusNode: _foco,
+      autofocus: true,
+      child: Material(
+        color: Paleta.de(context).fondo,
+        child: RegistroAtajos(
+          guardar: (crear, buscar, cerrar) {
+            _crear = crear;
+            _buscar = buscar;
+            _cerrar = cerrar;
+          },
+          child: widget.child,
         ),
-      );
+      ),
+    ),
+  );
 }
