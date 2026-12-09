@@ -3,14 +3,64 @@ import 'package:diseno/diseno.dart';
 import 'package:material_ui/material_ui.dart';
 
 
-enum VistaCal { mes, semana, dia }
+/// Vistas del calendario. En el iPhone, Año y Mes son niveles por encima del día
+/// (como en Calendario de Apple) y Día, Varios días y Lista son formas de ver el día.
+enum VistaCal { dia, varios, semana, mes, anio, lista }
 
 extension VistaCalX on VistaCal {
   String get nombre => switch (this) {
-        VistaCal.mes => 'Mes',
-        VistaCal.semana => 'Semana',
         VistaCal.dia => 'Día',
+        VistaCal.varios => 'Varios días',
+        VistaCal.semana => 'Semana',
+        VistaCal.mes => 'Mes',
+        VistaCal.anio => 'Año',
+        VistaCal.lista => 'Lista',
       };
+}
+
+/// Cómo se ve el mes en el iPhone.
+enum EstiloMes { compacto, detallado, lista }
+
+extension EstiloMesX on EstiloMes {
+  String get nombre => switch (this) {
+        EstiloMes.compacto => 'Compacta',
+        EstiloMes.detallado => 'Detalles',
+        EstiloMes.lista => 'Lista',
+      };
+  IconData get icono => switch (this) {
+        EstiloMes.compacto => LucideIcons.grip,
+        EstiloMes.detallado => LucideIcons.layoutGrid,
+        EstiloMes.lista => LucideIcons.listCollapse,
+      };
+}
+
+String capitalizar(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+/// "Miércoles – 9 dic 2026".
+String diaConAnio(Fecha f) =>
+    '${capitalizar(nombresDia[f.diaSemana - 1])} – ${f.dia} ${nombresMes[f.mes - 1].substring(0, 3)} ${f.anio}';
+
+/// Colores de lo que hay en cada día (eventos y recordatorios pendientes) entre [desde] y [hasta].
+Map<Fecha, List<Color>> coloresPorDia(
+  List<Event> eventos,
+  List<Reminder> recs,
+  Map<String, Color> colorLista,
+  Color acento,
+  Fecha desde,
+  Fecha hasta,
+) {
+  final res = <Fecha, List<Color>>{};
+  for (final o in RepoEventos.expandir(eventos, desde, hasta)) {
+    for (var f = o.dia < desde ? desde : o.dia; f <= o.ultimoDia && f <= hasta; f = f.sumarDias(1)) {
+      (res[f] ??= []).add(colorEvento(o.evento));
+    }
+  }
+  for (final r in recs) {
+    final f = r.fecha;
+    if (r.parentId != null || r.completado || f == null || f < desde || f > hasta) continue;
+    (res[f] ??= []).add(r.listId == null ? acento : (colorLista[r.listId] ?? acento));
+  }
+  return res;
 }
 
 /// Minutos desde las 00:00 (hora de Madrid) de un instante UTC.

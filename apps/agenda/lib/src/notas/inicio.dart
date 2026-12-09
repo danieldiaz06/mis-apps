@@ -209,7 +209,10 @@ class _InicioNotasState extends ConsumerState<InicioNotas> {
         onVolver: _volver,
         lateral: _lateral(carpetas),
         contenido: d == Disposicion.compacta
-            ? (_nota != null ? _editor() : _lista(carpetas))
+            ? PilaDeslizable(
+                niveles: [_lista(carpetas), if (_nota != null) _editor()],
+                onVolver: () => setState(() => _nota = null),
+              )
             : Row(children: [
                 SizedBox(width: d == Disposicion.amplia ? 340 : 280, child: _lista(carpetas)),
                 VerticalDivider(width: 1, color: Paleta.de(context).linea),
@@ -412,6 +415,7 @@ class _InicioNotasState extends ConsumerState<InicioNotas> {
           key: ValueKey('$id-$enPapelera'),
           id: id,
           enPapelera: enPapelera,
+          onNueva: _crear,
           onAbrirNota: (otra) => setState(() => _nota = otra),
           acciones: n == null
               ? const []

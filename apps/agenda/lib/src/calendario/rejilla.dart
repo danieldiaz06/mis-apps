@@ -12,10 +12,13 @@ const int _paso = 15; // minutos al arrastrar
 
 /// Vista de semana (7 días) o de día (1 día) con rejilla horaria.
 class VistaRejilla extends ConsumerStatefulWidget {
-  const VistaRejilla({super.key, required this.dias, required this.onDia});
+  const VistaRejilla({super.key, required this.dias, required this.onDia, this.cabecera = true});
 
   final List<Fecha> dias;
   final ValueChanged<Fecha> onDia;
+
+  /// Fila con el nombre y el número de cada día (en el iPhone el día ya va en la tira de la semana).
+  final bool cabecera;
 
   @override
   ConsumerState<VistaRejilla> createState() => _VistaRejillaState();
@@ -88,7 +91,8 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
 
     return Column(children: [
       // Cabecera con los días.
-      Container(
+      if (widget.cabecera)
+        Container(
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.linea))),
         child: Row(children: [
           const SizedBox(width: _anchoHoras),

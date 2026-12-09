@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'calendarios.dart';
 import 'comun.dart';
 import 'editor_evento.dart';
+import 'anio.dart';
+import 'lista.dart';
 import 'mes.dart';
+import 'meses.dart';
 import 'rejilla.dart';
 
 class InicioCalendario extends ConsumerStatefulWidget {
@@ -17,9 +20,17 @@ class InicioCalendario extends ConsumerStatefulWidget {
 }
 
 class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
-  VistaCal? _vista; // null hasta conocer el ancho
-  Fecha _fecha = Tiempo.hoy();
+  // Pantalla ancha (Windows, iPad): vista elegida con los botones de arriba.
+  VistaCal _vista = VistaCal.semana;
   bool _verContenido = true;
+
+  // iPhone: niveles como en Calendario de Apple (0 año, 1 mes, 2 día).
+  int _nivel = 2;
+  VistaCal _vistaDia = VistaCal.dia; // dia, varios o lista
+  EstiloMes _estiloMes = EstiloMes.compacto;
+  Fecha _mesVisible = Tiempo.hoy().inicioMes;
+
+  Fecha _fecha = Tiempo.hoy();
   bool _buscando = false;
   final _busqueda = TextEditingController();
   final _focoBusqueda = FocusNode();
@@ -31,20 +42,37 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
     super.dispose();
   }
 
+  void _ponerFecha(Fecha f) {
+    _fecha = f;
+    _mesVisible = f.inicioMes;
+  }
+
   void _mover(int sentido) => setState(() {
-        _fecha = switch (_vista!) {
+        _ponerFecha(switch (_vista) {
           VistaCal.mes => _fecha.sumarMeses(sentido),
-          VistaCal.semana => _fecha.sumarDias(7 * sentido),
+          VistaCal.anio => _fecha.sumarMeses(12 * sentido),
+          VistaCal.semana || VistaCal.lista => _fecha.sumarDias(7 * sentido),
+          VistaCal.varios => _fecha.sumarDias(3 * sentido),
           VistaCal.dia => _fecha.sumarDias(sentido),
-        };
+        });
       });
 
   void _irADia(Fecha f, {bool vistaDia = true}) => setState(() {
-        _fecha = f;
+        _ponerFecha(f);
         if (vistaDia) _vista = VistaCal.dia;
+        _nivel = 2;
+        if (_vistaDia == VistaCal.lista) _vistaDia = VistaCal.dia;
         _verContenido = true;
         _buscando = false;
         _busqueda.clear();
+      });
+
+  void _hoy() => setState(() => _ponerFecha(Tiempo.hoy()));
+
+  /// iPhone: sube un nivel (día → mes → año).
+  void _subir() => setState(() {
+        if (_nivel > 0) _nivel--;
+        _mesVisible = _fecha.inicioMes;
       });
 
   void _crear() {
@@ -76,18 +104,13 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
     }
   }
 
-  String _titulo(bool compacta) => switch (_vista!) {
+  String _titulo() => switch (_vista) {
         VistaCal.mes => mesAnio(_fecha),
+        VistaCal.anio => '${_fecha.anio}',
         VistaCal.semana => _tituloSemana(_fecha.lunes),
-        VistaCal.dia => compacta ? _diaCorto(_fecha) : fechaLarga(_fecha),
+        VistaCal.varios || VistaCal.lista => 'Desde el ${fechaCorta(_fecha)}',
+        VistaCal.dia => fechaLarga(_fecha),
       };
-
-  /// "Martes 8 dic" (el año solo si no es el actual).
-  String _diaCorto(Fecha f) {
-    final d = nombresDia[f.diaSemana - 1];
-    final anio = f.anio == Tiempo.hoy().anio ? '' : ' ${f.anio}';
-    return '${d[0].toUpperCase()}${d.substring(1)} ${f.dia} ${nombresMes[f.mes - 1].substring(0, 3)}$anio';
-  }
 
   String _tituloSemana(Fecha lunes) {
     final domingo = lunes.sumarDias(6);
@@ -99,7 +122,9 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
   @override
   Widget build(BuildContext context) {
     final d = disposicionDe(MediaQuery.sizeOf(context).width);
-    _vista ??= d == Disposicion.compacta ? VistaCal.dia : VistaCal.semana;
+    if (d == Disposicion.compacta) {
+      return Atajos(onCrear: _crear, onBuscar: _buscar, onCerrar: _cerrar, child: _compacta());
+    }
     return Atajos(
       onCrear: _crear,
       onBuscar: _buscar,
@@ -113,33 +138,33 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
         }),
         lateral: _Lateral(
           fecha: _fecha,
-          onDia: (f) => _irADia(f, vistaDia: d == Disposicion.compacta || _vista == VistaCal.dia),
+          onDia: (f) => _irADia(f, vistaDia: _vista == VistaCal.dia),
           onBuscar: _buscar,
         ),
-        contenido: _contenido(d),
+        contenido: _contenido(),
       ),
     );
   }
 
-  Widget _contenido(Disposicion d) {
-    final p = Paleta.de(context);
-    final compacta = d == Disposicion.compacta;
-    final vista = _vista!;
+  // ---------------- Pantalla ancha ----------------
 
+  static const _vistasAnchas = [VistaCal.dia, VistaCal.semana, VistaCal.mes, VistaCal.anio, VistaCal.lista];
+
+  Widget _contenido() {
+    final p = Paleta.de(context);
     final selector = SegmentedButton<VistaCal>(
       showSelectedIcon: false,
-      style: ButtonStyle(
-          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: compacta ? Esp.x1 : Esp.x3))),
+      style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Esp.x3))),
       segments: [
-        for (final v in VistaCal.values)
+        for (final v in _vistasAnchas)
           ButtonSegment(value: v, label: Text(v.nombre, maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
       ],
-      selected: {vista},
+      selected: {_vista},
       onSelectionChanged: (s) => setState(() => _vista = s.first),
     );
     final navegacion = Row(mainAxisSize: MainAxisSize.min, children: [
       BotonIcono(icono: LucideIcons.chevronLeft, ayuda: 'Anterior', onPressed: () => _mover(-1)),
-      TextButton(onPressed: () => setState(() => _fecha = Tiempo.hoy()), child: const Text('Hoy')),
+      TextButton(onPressed: _hoy, child: const Text('Hoy')),
       BotonIcono(icono: LucideIcons.chevronRight, ayuda: 'Siguiente', onPressed: () => _mover(1)),
     ]);
 
@@ -147,27 +172,41 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
     if (_buscando) {
       cuerpo = _Resultados(consulta: _busqueda.text, onAbrir: (f) => _irADia(f));
     } else {
-      cuerpo = switch (vista) {
+      cuerpo = switch (_vista) {
         VistaCal.mes => VistaMes(fecha: _fecha, onDia: (f) => _irADia(f)),
         VistaCal.semana => VistaRejilla(
             key: const ValueKey('semana'),
             dias: [for (var i = 0; i < 7; i++) _fecha.lunes.sumarDias(i)],
             onDia: (f) => _irADia(f),
           ),
+        VistaCal.varios => VistaRejilla(
+            key: const ValueKey('varios'),
+            dias: [for (var i = 0; i < 3; i++) _fecha.sumarDias(i)],
+            onDia: (f) => _irADia(f),
+          ),
         VistaCal.dia => VistaRejilla(key: const ValueKey('dia'), dias: [_fecha], onDia: (f) => _irADia(f)),
+        VistaCal.anio => VistaAnio(
+            key: ValueKey('anio-${_fecha.anio}'),
+            anio: _fecha.anio,
+            onMes: (m) => setState(() {
+              _ponerFecha(m);
+              _vista = VistaCal.mes;
+            }),
+          ),
+        VistaCal.lista => VistaLista(key: ValueKey('lista-${_fecha.iso}'), desde: _fecha, onDia: (f) => _irADia(f)),
       };
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       BarraContenido(
         centro: Text(
-          _buscando ? 'Buscar' : _titulo(compacta),
+          _buscando ? 'Buscar' : _titulo(),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: (compacta ? Tipo.texto : Tipo.seccion).copyWith(color: p.texto, fontWeight: FontWeight.w600),
+          style: Tipo.seccion.copyWith(color: p.texto, fontWeight: FontWeight.w600),
         ),
         acciones: [
-          if (!compacta && !_buscando) ...[navegacion, const SizedBox(width: Esp.x2)],
+          if (!_buscando) ...[navegacion, const SizedBox(width: Esp.x2)],
           if (!_buscando)
             BotonIcono(
               key: const ValueKey('calendarios'),
@@ -194,21 +233,422 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
         Container(
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.linea))),
           padding: const EdgeInsets.symmetric(horizontal: Esp.x3, vertical: Esp.x2),
-          child: Row(children: [
-            Expanded(child: Align(alignment: Alignment.centerLeft, child: selector)),
-            if (compacta) navegacion,
-          ]),
+          child: Align(alignment: Alignment.centerLeft, child: selector),
         ),
       Expanded(child: AnimatedSwitcher(duration: duracion, switchInCurve: curva, child: cuerpo)),
     ]);
+  }
+
+  // ---------------- iPhone ----------------
+
+  Widget _compacta() {
+    final p = Paleta.de(context);
+    Widget cuerpo;
+    if (_buscando) {
+      cuerpo = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _Barra(
+          titulo: 'Buscar',
+          acciones: [BotonIcono(icono: LucideIcons.x, ayuda: 'Cerrar búsqueda (Esc)', onPressed: _cerrar)],
+        ),
+        CampoBusqueda(
+          controller: _busqueda,
+          focusNode: _focoBusqueda,
+          hint: 'Buscar eventos',
+          onChanged: (_) => setState(() {}),
+        ),
+        Expanded(child: _Resultados(consulta: _busqueda.text, onAbrir: (f) => _irADia(f))),
+      ]);
+    } else {
+      cuerpo = PilaDeslizable(
+        niveles: [
+          _nivelAnio(),
+          if (_nivel >= 1) _nivelMes(),
+          if (_nivel >= 2) _nivelDia(),
+        ],
+        onVolver: _subir,
+      );
+    }
+    return PopScope(
+      canPop: !_buscando && _nivel == 0,
+      onPopInvokedWithResult: (hecho, _) {
+        if (hecho) return;
+        _buscando ? _cerrar() : _subir();
+      },
+      child: Scaffold(
+        backgroundColor: p.fondo,
+        body: Stack(children: [
+          Positioned.fill(child: cuerpo),
+          if (!_buscando)
+            Positioned(
+              left: Esp.x4,
+              bottom: Esp.x4,
+              child: Material(
+                color: p.lateral,
+                elevation: 4,
+                shadowColor: Colors.black.withValues(alpha: 0.3),
+                shape: StadiumBorder(side: BorderSide(color: p.linea)),
+                child: InkWell(
+                  key: const ValueKey('boton-hoy'),
+                  customBorder: const StadiumBorder(),
+                  onTap: _hoy,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Esp.x5, vertical: Esp.x3),
+                    child: Text('Hoy', style: Tipo.texto.copyWith(color: p.texto, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ),
+            ),
+          if (!_buscando)
+            Positioned(
+              right: Esp.x4,
+              bottom: Esp.x4,
+              child: Material(
+                color: p.lateral,
+                elevation: 4,
+                shadowColor: Colors.black.withValues(alpha: 0.3),
+                shape: StadiumBorder(side: BorderSide(color: p.linea)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Esp.x1),
+                  child: BotonIcono(
+                    key: const ValueKey('calendarios'),
+                    icono: LucideIcons.layers,
+                    ayuda: 'Calendarios',
+                    color: p.texto,
+                    onPressed: () => abrirCalendarios(context),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  List<Widget> _accionesComunes() => [
+        BotonIcono(icono: LucideIcons.search, ayuda: 'Buscar (Ctrl+F)', onPressed: _buscar),
+        BotonIcono(icono: LucideIcons.plus, ayuda: 'Nuevo evento (Ctrl+N)', onPressed: _crear),
+      ];
+
+  Widget _nivelAnio() => ColoredBox(
+        color: Paleta.de(context).fondo,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _Barra(titulo: 'Calendario', acciones: _accionesComunes()),
+          Expanded(
+            child: VistaAnio(
+              key: ValueKey('anio-${_fecha.anio}'),
+              anio: _fecha.anio,
+              continua: true,
+              onMes: (m) => setState(() {
+                _mesVisible = m;
+                _nivel = 1;
+              }),
+            ),
+          ),
+        ]),
+      );
+
+  Widget _nivelMes() {
+    final p = Paleta.de(context);
+    return ColoredBox(
+      color: p.fondo,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _Barra(
+          volver: '${_mesVisible.anio}',
+          onVolver: _subir,
+          acciones: [
+            _MenuOpciones<EstiloMes>(
+              key: const ValueKey('estilo-mes'),
+              ayuda: 'Estilo del mes',
+              icono: _estiloMes.icono,
+              valor: _estiloMes,
+              opciones: [for (final e in EstiloMes.values) (e, e.nombre, e.icono)],
+              onElegir: (e) => setState(() => _estiloMes = e),
+            ),
+            ..._accionesComunes(),
+          ],
+        ),
+        Expanded(
+          child: _estiloMes == EstiloMes.lista
+              ? _Lateral(
+                  fecha: _fecha,
+                  cabecera: false,
+                  onBuscar: _buscar,
+                  onDia: (f) {
+                    if (f == _fecha) {
+                      _irADia(f);
+                    } else {
+                      setState(() => _ponerFecha(f));
+                    }
+                  },
+                )
+              : MesesContinuos(
+                  key: ValueKey('meses-${_estiloMes.name}'),
+                  mes: _mesVisible,
+                  elegido: _fecha,
+                  estilo: _estiloMes,
+                  onDia: (f) => _irADia(f, vistaDia: false),
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _nivelDia() {
+    final p = Paleta.de(context);
+    final vista = _vistaDia;
+    final paso = vista == VistaCal.varios ? 3 : 1;
+    void moverDias(int n) => setState(() => _ponerFecha(_fecha.sumarDias(n)));
+
+    Widget deslizable(Widget hijo) => GestureDetector(
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v.abs() > 250) moverDias(v < 0 ? paso : -paso);
+          },
+          child: hijo,
+        );
+
+    return ColoredBox(
+      color: p.fondo,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _Barra(
+          volver: capitalizar(nombresMes[_fecha.mes - 1]),
+          onVolver: _subir,
+          acciones: [
+            _MenuOpciones<VistaCal>(
+              key: const ValueKey('vista-dia'),
+              ayuda: 'Vista',
+              icono: switch (vista) {
+                VistaCal.varios => LucideIcons.columns3,
+                VistaCal.lista => LucideIcons.list,
+                _ => LucideIcons.rows3,
+              },
+              valor: vista,
+              opciones: const [
+                (VistaCal.dia, 'Un día', LucideIcons.rows3),
+                (VistaCal.varios, 'Varios días', LucideIcons.columns3),
+                (VistaCal.lista, 'Lista', LucideIcons.list),
+              ],
+              onElegir: (v) => setState(() => _vistaDia = v),
+            ),
+            ..._accionesComunes(),
+          ],
+        ),
+        if (vista != VistaCal.lista)
+          deslizable(_TiraSemana(
+            fecha: _fecha,
+            dias: paso,
+            onDia: (f) => setState(() => _ponerFecha(f)),
+            onSemana: (n) => moverDias(7 * n),
+          )),
+        if (vista == VistaCal.dia)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: Esp.x2),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.linea))),
+            child: Text(diaConAnio(_fecha),
+                textAlign: TextAlign.center,
+                style: Tipo.texto.copyWith(color: p.texto, fontWeight: FontWeight.w600)),
+          ),
+        Expanded(
+          child: switch (vista) {
+            VistaCal.lista => VistaLista(
+                key: ValueKey('lista-${_fecha.iso}'),
+                desde: _fecha,
+                onDia: (f) => setState(() {
+                  _ponerFecha(f);
+                  _vistaDia = VistaCal.dia;
+                }),
+              ),
+            VistaCal.varios => deslizable(VistaRejilla(
+                key: const ValueKey('varios'),
+                dias: [for (var i = 0; i < 3; i++) _fecha.sumarDias(i)],
+                onDia: (f) => setState(() {
+                  _ponerFecha(f);
+                  _vistaDia = VistaCal.dia;
+                }),
+              )),
+            _ => deslizable(VistaRejilla(
+                key: const ValueKey('dia'),
+                dias: [_fecha],
+                cabecera: false,
+                onDia: (f) => setState(() => _ponerFecha(f)),
+              )),
+          },
+        ),
+      ]),
+    );
+  }
+}
+
+/// Barra de arriba de cada nivel en el iPhone: "‹ Diciembre" para volver y acciones.
+class _Barra extends StatelessWidget {
+  const _Barra({this.volver, this.onVolver, this.titulo, this.acciones = const []});
+
+  final String? volver;
+  final VoidCallback? onVolver;
+  final String? titulo;
+  final List<Widget> acciones;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Paleta.de(context);
+    return SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: 52,
+        child: Row(children: [
+          if (volver != null)
+            Tooltip(
+              message: 'Volver',
+              child: TextButton.icon(
+                key: const ValueKey('volver-nivel'),
+                onPressed: onVolver,
+                style: TextButton.styleFrom(padding: const EdgeInsets.only(left: Esp.x1, right: Esp.x3)),
+                icon: Icon(LucideIcons.chevronLeft, size: 26, color: p.acento),
+                label: Text(volver!,
+                    style: Tipo.texto.copyWith(fontSize: 17, color: p.acento, fontWeight: FontWeight.w500)),
+              ),
+            )
+          else
+            const SizedBox(width: Esp.x4),
+          Expanded(
+            child: titulo == null
+                ? const SizedBox.shrink()
+                : Text(titulo!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Tipo.seccion.copyWith(color: p.texto, fontWeight: FontWeight.w700)),
+          ),
+          ...acciones,
+          const SizedBox(width: Esp.x1),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Botón con un menú de opciones (con una marca en la elegida), como el de Calendario de Apple.
+class _MenuOpciones<T> extends StatelessWidget {
+  const _MenuOpciones({
+    super.key,
+    required this.ayuda,
+    required this.icono,
+    required this.valor,
+    required this.opciones,
+    required this.onElegir,
+  });
+
+  final String ayuda;
+  final IconData icono;
+  final T valor;
+  final List<(T, String, IconData)> opciones;
+  final ValueChanged<T> onElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Paleta.de(context);
+    return PopupMenuButton<T>(
+      tooltip: ayuda,
+      icon: Icon(icono, size: 20, color: p.acento),
+      initialValue: valor,
+      onSelected: onElegir,
+      itemBuilder: (context) => [
+        for (final (v, nombre, ic) in opciones)
+          PopupMenuItem<T>(
+            value: v,
+            child: Row(children: [
+              SizedBox(
+                width: 24,
+                child: v == valor ? Icon(LucideIcons.check, size: 18, color: p.texto) : null,
+              ),
+              Icon(ic, size: 18, color: p.secundario),
+              const SizedBox(width: Esp.x3),
+              Text(nombre, style: Tipo.texto.copyWith(color: p.texto)),
+            ]),
+          ),
+      ],
+    );
+  }
+}
+
+/// Tira de la semana (L M X J V S D) con el día elegido. Deslizar cambia de semana.
+class _TiraSemana extends ConsumerWidget {
+  const _TiraSemana({required this.fecha, required this.dias, required this.onDia, required this.onSemana});
+
+  final Fecha fecha;
+
+  /// Días que se ven a la vez (1 o 3): se marcan todos.
+  final int dias;
+  final ValueChanged<Fecha> onDia;
+  final ValueChanged<int> onSemana;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = Paleta.de(context);
+    final hoy = Tiempo.hoy();
+    final lunes = fecha.lunes;
+    final eventos = ref.watch(eventosProvider).value ?? const <Event>[];
+    final recs = ref.watch(recordatoriosProvider).value ?? const <Reminder>[];
+    final conAlgo = coloresPorDia(eventos, recs, const {}, p.acento, lunes, lunes.sumarDias(6)).keys.toSet();
+    return Container(
+      padding: const EdgeInsets.only(bottom: Esp.x2),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.linea))),
+      child: Row(children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(
+            child: Builder(builder: (context) {
+              final f = lunes.sumarDias(i);
+              final elegido = f == fecha;
+              final enRango = f > fecha && f < fecha.sumarDias(dias);
+              final esHoy = f == hoy;
+              final finde = f.diaSemana >= 6;
+              return InkWell(
+                key: ValueKey('tira-${f.iso}'),
+                onTap: () => onDia(f),
+                customBorder: const CircleBorder(),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(iniciales[i],
+                      style: Tipo.secundario.copyWith(
+                          fontSize: 12, color: finde ? p.secundario : p.texto, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: 38,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: elegido ? (esHoy ? p.acento : p.texto) : (enRango ? p.secundario.withValues(alpha: 0.25) : null),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '${f.dia}',
+                      style: Tipo.texto.copyWith(
+                        fontSize: 19,
+                        fontWeight: elegido || esHoy ? FontWeight.w700 : FontWeight.w400,
+                        color: elegido ? (esHoy ? Colors.white : p.fondo) : (esHoy ? p.acento : (finde ? p.secundario : p.texto)),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: 4,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 3),
+                    decoration: BoxDecoration(
+                        color: conAlgo.contains(f) && !elegido ? p.secundario : Colors.transparent, shape: BoxShape.circle),
+                  ),
+                ]),
+              );
+            }),
+          ),
+      ]),
+    );
   }
 }
 
 /// Barra lateral: mes pequeño para navegar y agenda del día elegido.
 class _Lateral extends ConsumerStatefulWidget {
-  const _Lateral({required this.fecha, required this.onDia, required this.onBuscar});
+  const _Lateral({required this.fecha, required this.onDia, required this.onBuscar, this.cabecera = true});
 
   final Fecha fecha;
+  final bool cabecera;
   final ValueChanged<Fecha> onDia;
   final VoidCallback onBuscar;
 
@@ -249,9 +689,10 @@ class _LateralState extends ConsumerState<_Lateral> {
     return Column(children: [
       Expanded(
         child: ListView(padding: EdgeInsets.zero, children: [
-          CabeceraLateral(titulo: 'Calendario', acciones: [
-            BotonIcono(icono: LucideIcons.search, ayuda: 'Buscar (Ctrl+F)', onPressed: widget.onBuscar),
-          ]),
+          if (widget.cabecera)
+            CabeceraLateral(titulo: 'Calendario', acciones: [
+              BotonIcono(icono: LucideIcons.search, ayuda: 'Buscar (Ctrl+F)', onPressed: widget.onBuscar),
+            ]),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Esp.x3),
             child: Row(children: [

@@ -76,7 +76,7 @@ void main() {
     await abrir(tester, ancho: 390, alto: 844);
     await tester.tap(find.bySemanticsLabel('Calendario'));
     await asentar(tester);
-    expect(visible(find.text('Martes 8 dic')), findsOneWidget);
+    expect(visible(find.text('Martes – 8 dic 2026')), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Notas'));
     await asentar(tester);
     expect(visible(find.text('Todas las notas')), findsOneWidget);

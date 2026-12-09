@@ -146,37 +146,101 @@ void main() {
 
   for (final oscuro in [false, true]) {
     final modo = oscuro ? 'oscuro' : 'claro';
-    for (final (ancho, alto) in [(390.0, 844.0), (1440.0, 900.0)]) {
-      testWidgets('pantallas a ${ancho.toInt()} px en $modo sin desbordes', (tester) async {
-        await abrir(tester, ancho: ancho, alto: alto, oscuro: oscuro);
-        final nombre = '${ancho.toInt()}_$modo';
-        sinErrores(tester);
-        if (conCapturas) await capturar('calendario_${nombre}_1_${ancho < 600 ? 'dia' : 'semana'}');
-        await tester.tap(find.text(ancho < 600 ? 'Semana' : 'Día'));
+    testWidgets('pantallas a 1440 px en $modo sin desbordes', (tester) async {
+      await abrir(tester, ancho: 1440, alto: 900, oscuro: oscuro);
+      final nombre = '1440_$modo';
+      sinErrores(tester);
+      if (conCapturas) await capturar('calendario_${nombre}_1_semana');
+      for (final (vista, n) in [('Día', 2), ('Mes', 3), ('Año', 4), ('Lista', 5)]) {
+        await tester.tap(find.text(vista));
         await asentar(tester);
         sinErrores(tester);
-        if (conCapturas) await capturar('calendario_${nombre}_2_${ancho < 600 ? 'semana' : 'dia'}');
-        await tester.tap(find.text('Mes'));
+        if (conCapturas) await capturar('calendario_${nombre}_${n}_${vista.toLowerCase()}');
+      }
+      await tester.tap(find.text('Año'));
+      await asentar(tester);
+      await tester.tap(find.byKey(const ValueKey('mes-mini-2026-12-01')));
+      await asentar(tester);
+      expect(find.byType(VistaMes), findsOneWidget, reason: 'tocar un mes en el año lo abre');
+      await tester.tap(find.widgetWithText(TextButton, 'Hoy'));
+      await asentar(tester);
+      await tester.tap(find.text('Semana'));
+      await asentar(tester);
+      await tester.tap(find.text('Comida con Ana').last);
+      await asentar(tester);
+      sinErrores(tester);
+      if (conCapturas) await capturar('calendario_${nombre}_6_evento');
+    });
+
+    testWidgets('iPhone en $modo: día, varios días, lista, mes y año sin desbordes', (tester) async {
+      await abrir(tester, ancho: 390, alto: 844, oscuro: oscuro);
+      final nombre = '390_$modo';
+      Future<void> foto(String n) async {
         await asentar(tester);
         sinErrores(tester);
-        if (conCapturas) await capturar('calendario_${nombre}_3_mes');
-        await tester.tap(find.text('Semana'));
+        if (conCapturas) await capturar('calendario_${nombre}_$n');
+      }
+
+      expect(find.text('Comida con Ana'), findsWidgets, reason: 'se abre en el día de hoy');
+      await foto('1_dia');
+      Future<void> elegir(String menu, String opcion) async {
+        await tester.tap(find.byKey(ValueKey(menu)));
         await asentar(tester);
-        await tester.tap(find.text('Comida con Ana').last);
+        await tester.tap(find.text(opcion).last);
         await asentar(tester);
-        sinErrores(tester);
-        if (conCapturas) await capturar('calendario_${nombre}_4_evento');
-        if (ancho < 600) {
-          await tester.tapAt(const Offset(10, 10));
-          await asentar(tester);
-          await tester.tap(find.byTooltip('Volver'));
-          await asentar(tester);
-          sinErrores(tester);
-          if (conCapturas) await capturar('calendario_${nombre}_5_lateral');
-        }
-      });
-    }
+      }
+
+      await elegir('vista-dia', 'Varios días');
+      expect(find.text('Gimnasio'), findsWidgets, reason: 'mañana también se ve');
+      await foto('2_varios');
+      await elegir('vista-dia', 'Lista');
+      expect(find.text('Viaje a Lisboa'), findsWidgets);
+      await foto('3_lista');
+      await elegir('vista-dia', 'Un día');
+
+      await tester.tap(find.byTooltip('Volver'));
+      await foto('4_mes');
+      expect(find.text('Diciembre'), findsWidgets);
+      await elegir('estilo-mes', 'Detalles');
+      expect(find.text('Dentista'), findsWidgets);
+      await foto('5_mes_detalles');
+      await elegir('estilo-mes', 'Lista');
+      await foto('6_mes_lista');
+      await elegir('estilo-mes', 'Compacta');
+
+      await tester.tap(find.byTooltip('Volver'));
+      await foto('7_anio');
+      await tester.tap(find.byKey(const ValueKey('mes-mini-2026-12-01')));
+      await asentar(tester);
+      await tester.tap(find.byKey(ValueKey('dia-${Tiempo.hoy().sumarDias(2).iso}')));
+      await asentar(tester);
+      expect(find.text('Dentista'), findsWidgets, reason: 'tocar un día abre ese día');
+      await tester.tap(find.text('Dentista').last);
+      await foto('8_evento');
+    });
   }
+
+  testWidgets('iPhone: deslizar desde el borde izquierdo vuelve al mes y luego al año', (tester) async {
+    await abrir(tester, ancho: 390, alto: 844);
+    expect(find.byType(VistaRejilla), findsOneWidget);
+    await tester.timedDragFrom(const Offset(4, 500), const Offset(300, 0), const Duration(milliseconds: 200));
+    await asentar(tester);
+    expect(find.byType(VistaRejilla), findsNothing);
+    expect(find.text('2026'), findsWidgets, reason: 'la barra del mes vuelve a "2026"');
+    await tester.timedDragFrom(const Offset(4, 500), const Offset(300, 0), const Duration(milliseconds: 200));
+    await asentar(tester);
+    expect(find.byKey(const ValueKey('volver-nivel')), findsNothing, reason: 'el año es el primer nivel');
+    sinErrores(tester);
+  });
+
+  testWidgets('iPhone: deslizar el día a la izquierda pasa al día siguiente', (tester) async {
+    await abrir(tester, ancho: 390, alto: 844);
+    final hoy = Tiempo.hoy();
+    expect(find.text(diaConAnio(hoy)), findsOneWidget);
+    await tester.fling(find.byType(VistaRejilla), const Offset(-200, 0), 800);
+    await asentar(tester);
+    expect(find.text(diaConAnio(hoy.sumarDias(1))), findsOneWidget);
+  });
 
   group('calendarios', () {
     testWidgets('crear un calendario y ocultarlo esconde sus eventos', (tester) async {
