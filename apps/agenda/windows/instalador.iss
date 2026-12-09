@@ -56,4 +56,6 @@ Name: "{autoprograms}\Agenda"; Filename: "{app}\Agenda.exe"
 Name: "{autodesktop}\Agenda"; Filename: "{app}\Agenda.exe"; Tasks: escritorio
 
 [Run]
+; Windows guarda los iconos en caché: así la barra de tareas y el escritorio enseñan el nuevo.
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden waituntilterminated skipifdoesntexist
 Filename: "{app}\Agenda.exe"; Description: "Abrir Agenda"; Flags: nowait postinstall skipifsilent
