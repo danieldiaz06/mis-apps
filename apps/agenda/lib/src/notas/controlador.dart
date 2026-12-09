@@ -331,6 +331,12 @@ class ControladorNota extends TextEditingController {
     final d = _doc;
     if (d.texto != text) return TextSpan(text: text, style: base);
     final numeros = d.numeros();
+    // Cifras del número más alto, para que «10.» quepa y todos los elementos queden alineados.
+    var cifras = 1;
+    for (final n in numeros) {
+      if (n != null && '$n'.length > cifras) cifras = '$n'.length;
+    }
+    _cifras = cifras;
     final hijos = <InlineSpan>[];
     for (var i = 0; i < d.lineas.length; i++) {
       final l = d.lineas[i];
@@ -398,10 +404,13 @@ class ControladorNota extends TextEditingController {
     );
   }
 
+  int _cifras = 1;
+
   InlineSpan _marca(Linea l, int linea, int? numero, TextStyle estilo, Paleta p) {
     final tam = estilo.fontSize ?? 16;
     final alto = tam * 1.5;
-    final ancho = 30.0 + 24.0 * l.sangria;
+    final extra = l.tipo == TipoLinea.numerada ? (_cifras - 1) * tam * 0.62 : 0.0;
+    final ancho = 30.0 + extra + 24.0 * l.sangria;
     Widget hijo;
     switch (l.tipo) {
       case TipoLinea.tarea:
@@ -448,7 +457,11 @@ class ControladorNota extends TextEditingController {
           ),
         );
       case TipoLinea.numerada:
-        hijo = Text('$numero.', style: estilo.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
+        hijo = Text('$numero.',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.visible,
+            style: estilo.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
       default:
         hijo = Text(l.sangria.isOdd ? '◦' : '•', style: estilo.copyWith(fontWeight: FontWeight.w700));
     }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:agenda/main.dart';
+import 'package:flutter/rendering.dart';
 import 'package:agenda/src/notas/controlador.dart';
 import 'package:pruebas/pruebas.dart';
 
@@ -264,5 +265,26 @@ void main() {
     await asentar(tester);
     expect(find.text('Todas las notas'), findsOneWidget, reason: 'y otra vez, a las carpetas');
     sinErrores(tester);
+  });
+
+  testWidgets('listas numeradas de 10 o más: el número se ve entero', (tester) async {
+    final n = await abrir(tester, oscuro: true);
+    await tester.tap(find.byTooltip('Nueva nota (Ctrl+N)'));
+    await asentar(tester);
+    await tester.enterText(titulo, 'Palabros');
+    controlador(tester).cargarMarkdown([for (var i = 1; i <= 13; i++) '$i. palabra $i'].join('\n'));
+    await asentar(tester);
+    for (final t in ['9.', '10.', '13.']) {
+      final f = find.text(t);
+      expect(f, findsOneWidget);
+      final r = tester.renderObject<RenderParagraph>(f);
+      expect(r.didExceedMaxLines, isFalse, reason: '"$t" cabe en su sitio');
+      expect(r.size.width, greaterThanOrEqualTo(r.getMaxIntrinsicWidth(double.infinity) - 0.5), reason: '"$t" no se corta');
+    }
+    // Los números terminan en la misma columna.
+    expect(tester.getTopRight(find.text('9.')).dx, closeTo(tester.getTopRight(find.text('13.')).dx, 0.5));
+    if (conCapturas) await capturar('notas_1440_oscuro_5_numerada');
+    sinErrores(tester);
+    expect(n, isNotNull);
   });
 }
