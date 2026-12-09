@@ -287,7 +287,7 @@ class _BarraSecciones extends StatelessWidget {
   }
 }
 
-/// Marca de la app: el mismo icono (dibujo propio) con esquinas redondeadas.
+/// Marca de la app: el símbolo del icono, sin fondo (el mismo que en Windows).
 class MarcaAgenda extends StatelessWidget {
   const MarcaAgenda({super.key, this.tamano = 32});
 
@@ -295,10 +295,7 @@ class MarcaAgenda extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(tamano * 0.24),
-          child: Image.asset('assets/icono.png', width: tamano, height: tamano, filterQuality: FilterQuality.medium),
-        ),
+        child: Image.asset('assets/icono_windows.png', width: tamano, height: tamano, filterQuality: FilterQuality.medium),
       );
 }
 

@@ -9,6 +9,6 @@ flutter_launcher_icons:
   image_path_ios_tinted_grayscale: "assets/icono_tintado.png"
   windows:
     generate: true
-    # Con esquinas redondeadas y margen, como los iconos de Windows 11.
+    # Solo el símbolo, sin fondo (como Obsidian en la barra de tareas).
     image_path: "assets/icono_windows.png"
     icon_size: 256

@@ -292,14 +292,14 @@ struct Proveedor: AppIntentTimelineProvider {
 
 extension Color {
   init(hex: String) {
-    let v = UInt64(hex.dropFirst(), radix: 16) ?? 0x5156DB
+    let v = UInt64(hex.dropFirst(), radix: 16) ?? 0x0B8276
     self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
   }
 }
 
 enum Acento {
   static func de(_ esquema: ColorScheme) -> Color {
-    esquema == .dark ? Color(hex: "#8E92F7") : Color(hex: "#5156DB")
+    esquema == .dark ? Color(hex: "#3DD6BF") : Color(hex: "#0B8276")
   }
 }
 
