@@ -331,12 +331,12 @@ class ControladorNota extends TextEditingController {
     final d = _doc;
     if (d.texto != text) return TextSpan(text: text, style: base);
     final numeros = d.numeros();
-    // Cifras del número más alto, para que «10.» quepa y todos los elementos queden alineados.
-    var cifras = 1;
+    // Número más alto, para que «10.» quepa y todos los elementos queden alineados.
+    var mayor = 1;
     for (final n in numeros) {
-      if (n != null && '$n'.length > cifras) cifras = '$n'.length;
+      if (n != null && n > mayor) mayor = n;
     }
-    _cifras = cifras;
+    _mayor = mayor;
     final hijos = <InlineSpan>[];
     for (var i = 0; i < d.lineas.length; i++) {
       final l = d.lineas[i];
@@ -404,13 +404,25 @@ class ControladorNota extends TextEditingController {
     );
   }
 
-  int _cifras = 1;
+  int _mayor = 1;
+
+  /// Ancho que ocupa «n.» con ese estilo (medido con la fuente de verdad).
+  static double _anchoNumero(int n, TextStyle estilo) {
+    final tp = TextPainter(
+      text: TextSpan(text: '$n.', style: estilo.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final w = tp.width;
+    tp.dispose();
+    return w;
+  }
 
   InlineSpan _marca(Linea l, int linea, int? numero, TextStyle estilo, Paleta p) {
     final tam = estilo.fontSize ?? 16;
     final alto = tam * 1.5;
-    final extra = l.tipo == TipoLinea.numerada ? (_cifras - 1) * tam * 0.62 : 0.0;
-    final ancho = 30.0 + extra + 24.0 * l.sangria;
+    final base = l.tipo == TipoLinea.numerada ? math.max(30.0, _anchoNumero(_mayor, estilo) + 10) : 30.0;
+    final ancho = base + 24.0 * l.sangria;
     Widget hijo;
     switch (l.tipo) {
       case TipoLinea.tarea:
