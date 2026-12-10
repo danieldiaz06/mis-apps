@@ -1,4 +1,6 @@
+import 'package:agenda/src/notas/controlador.dart';
 import 'package:agenda/src/notas/documento.dart';
+import 'package:flutter/services.dart' show TextEditingValue, TextRange, TextSelection;
 import 'package:flutter_test/flutter_test.dart';
 
 String idaYVuelta(String md) => Documento.desdeMarkdown(md).aMarkdown();
@@ -150,6 +152,41 @@ void main() {
       expect(autoformato('1. ')?.tipo, TipoLinea.numerada);
       expect(autoformato('[] ')?.tipo, TipoLinea.tarea);
       expect(autoformato('hola'), isNull);
+    });
+  });
+
+  group('el teclado y el cursor (iPhone)', () {
+    test('borrar una letra repetida deja el cursor donde estaba', () {
+      final c = ControladorNota()..cargarMarkdown('Hay que llevar arroz');
+      // Cursor entre las dos «l» de «llevar» (Hay que l|levar): borrar la primera.
+      final i = 'Hay que l'.length;
+      c.value = TextEditingValue(text: 'Hay que levar arroz', selection: TextSelection.collapsed(offset: i - 1));
+      expect(c.text, 'Hay que levar arroz');
+      expect(c.selection.baseOffset, i - 1, reason: 'no salta al final de las «l»');
+      // Y con negrita en la segunda: se conserva (se borró la primera, no la segunda).
+      final n = ControladorNota()..cargarMarkdown('aa**a**');
+      n.value = const TextEditingValue(text: 'aa', selection: TextSelection.collapsed(offset: 0));
+      expect(n.markdown, 'a**a**');
+    });
+
+    test('el cursor va donde lo deja el teclado (autocorrector, sugerencias)', () {
+      final c = ControladorNota()..cargarMarkdown('Hola qe tal');
+      // El autocorrector cambia «qe» por «que» con el cursor al final de la frase.
+      c.value = const TextEditingValue(text: 'Hola que tal', selection: TextSelection.collapsed(offset: 12));
+      expect(c.text, 'Hola que tal');
+      expect(c.selection.baseOffset, 12, reason: 'no se mueve detrás de «que»');
+      // Texto compuesto (teclados con marcas): se respeta la composición.
+      c.value = const TextEditingValue(
+          text: 'Hola que tal ', selection: TextSelection.collapsed(offset: 13), composing: TextRange(start: 12, end: 13));
+      expect(c.value.composing, const TextRange(start: 12, end: 13));
+    });
+
+    test('escribir «- » al principio sigue convirtiendo la línea en lista', () {
+      final c = ControladorNota()..cargarMarkdown('');
+      c.value = const TextEditingValue(text: '-', selection: TextSelection.collapsed(offset: 1));
+      c.value = const TextEditingValue(text: '- ', selection: TextSelection.collapsed(offset: 2));
+      c.value = TextEditingValue(text: '${c.text}Pan', selection: TextSelection.collapsed(offset: c.text.length + 3));
+      expect(c.markdown, '- Pan');
     });
   });
 }

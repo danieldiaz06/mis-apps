@@ -46,6 +46,8 @@ export function textoPlano(linea: string): string {
 
 /** Los mismos colores que la app (packages/diseno: coloresElegibles), en el orden de COLORES. */
 const HEX = ["#0A84FF", "#FF453A", "#FF9F0A", "#E5A800", "#30D158", "#64D2FF", "#BF5AF2", "#FF375F", "#A2845E", "#8E8E93"];
+/** Colores fijos de Festivos y Días importantes (packages/diseno: colorFijoFestivos/colorFijoImportantes). */
+const HEX_FESTIVOS = "#7C8798";
 const REPETICIONES: Record<string, Repeticion> = {
   none: "none", ninguna: "none", no: "none", "": "none",
   daily: "daily", diaria: "daily", "cada día": "daily",
@@ -664,7 +666,7 @@ export class Agenda {
     const ultimoDia = (finMs: number) => fechaLocal(new Date(finMs - 1).toISOString());
 
     for (const d of diasEspeciales(desde, hasta)) {
-      if (d.festivo) items.push({ k: "e", t: d.nombre, dia: d.fecha, ult: d.fecha, ini: null, fin: null, col: HEX[1] });
+      if (d.festivo) items.push({ k: "e", t: d.nombre, dia: d.fecha, ult: d.fecha, ini: null, fin: null, col: HEX_FESTIVOS });
     }
     for (const e of await this.vivos("events")) {
       const rep = (e.repeat as Repeticion) ?? "none";
@@ -973,8 +975,8 @@ export class Agenda {
       calendarios: l.sort((x, y) => (x.sort_order as number) - (y.sort_order as number))
         .map((c) => ({ id: c.id, nombre: c.name, color: COLORES[c.color as number] ?? "azul" })),
       incluidos_en_la_app: [
-        { nombre: "Festivos", color: "rojo", nota: "España, Comunidad de Madrid y Madrid capital; salen en ver_agenda" },
-        { nombre: "Días importantes", color: "morado", nota: "Día de la Madre, cambio de hora, Nochebuena…; salen en ver_agenda" },
+        { nombre: "Festivos", color: "gris pizarra (fijo)", nota: "España, Comunidad de Madrid y Madrid capital; salen en ver_agenda" },
+        { nombre: "Días importantes", color: "gris piedra (fijo)", nota: "Día de la Madre, cambio de hora, Nochebuena…; salen en ver_agenda" },
       ],
     };
   }

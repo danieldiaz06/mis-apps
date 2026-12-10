@@ -25,20 +25,25 @@ class VistaRejilla extends ConsumerStatefulWidget {
 }
 
 class _VistaRejillaState extends ConsumerState<VistaRejilla> {
-  late final ScrollController _scroll;
+  ScrollController? _scrollCreado;
+  ScrollController get _scroll => _scrollCreado!;
 
   double get _altoHora => MediaQuery.sizeOf(context).width < 600 ? 48 : 52;
 
   @override
-  void initState() {
-    super.initState();
-    // Arranca mostrando desde las 7:00.
-    _scroll = ScrollController(initialScrollOffset: 7 * 52);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_scrollCreado != null) return;
+    // Arranca desde las 7:00; si se ve hoy y ya es tarde, con la hora actual a la vista.
+    final ahora = ref.read(relojProvider).value ?? Tiempo.ahoraUtc();
+    final hoy = Fecha.deInstante(ahora);
+    final hora = widget.dias.contains(hoy) ? (minutosDelDia(ahora) / 60 - 3).clamp(7.0, 16.0) : 7.0;
+    _scrollCreado = ScrollController(initialScrollOffset: hora * _altoHora);
   }
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _scrollCreado?.dispose();
     super.dispose();
   }
 
@@ -67,34 +72,31 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
     for (final d in dias) {
       final l = <Widget>[];
       for (final o in ocs.where((o) => o.evento.allDay && ocupaDia(o, d))) {
-        final color = colorEvento(o.evento);
+        final t = TintaEvento.de(colorEvento(o.evento), p, oscuroTema, pasado: o.ultimoDia < hoy);
         l.add(
-          GestureDetector(
-            onTap: () => abrirOcurrencia(context, ref, o),
-            child: Container(
-              height: 20,
-              margin: const EdgeInsets.only(bottom: 2),
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: Color.alphaBlend(color.withValues(alpha: oscuroTema ? 0.26 : 0.16), p.fondo),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Row(
-                children: [
-                  Container(width: 3, color: color),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      o.evento.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tipo.secundario.copyWith(
-                        color: Color.lerp(color, p.texto, oscuroTema ? 0.45 : 0.35),
-                        fontWeight: FontWeight.w600,
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => abrirOcurrencia(context, ref, o),
+              child: Container(
+                height: 22,
+                margin: const EdgeInsets.only(bottom: 2, right: 2),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(color: t.fondo, borderRadius: BorderRadius.circular(4)),
+                child: Row(
+                  children: [
+                    Container(width: 3, color: t.barra),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        o.evento.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tipo.secundario.copyWith(color: t.titulo, fontWeight: FontWeight.w600, fontSize: 12.5),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -179,14 +181,31 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                   SizedBox(
                     width: _anchoHoras,
                     child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
                         for (var h = 1; h < 24; h++)
+                          // Como en Notion Calendar: la hora que tapa la de ahora no se dibuja.
+                          if (!dias.contains(hoy) || (minutosDelDia(ahora) - h * 60).abs() > 14)
+                            Positioned(
+                              top: h * altoHora - 7,
+                              right: Esp.x2,
+                              child: Text(
+                                '${dosDigitos(h)}:00',
+                                style: Tipo.secundario.copyWith(color: p.secundario, fontSize: 11),
+                              ),
+                            ),
+                        if (dias.contains(hoy))
                           Positioned(
-                            top: h * altoHora - 7,
-                            right: Esp.x2,
-                            child: Text(
-                              '${dosDigitos(h)}:00',
-                              style: Tipo.secundario.copyWith(color: p.secundario, fontSize: 11),
+                            top: minutosDelDia(ahora) * altoHora / 60 - 9,
+                            right: 4,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                              decoration: BoxDecoration(color: rojo, borderRadius: BorderRadius.circular(4)),
+                              child: Text(
+                                horaTexto(ahora),
+                                style: Tipo.secundario.copyWith(
+                                    color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600, height: 1.2),
+                              ),
                             ),
                           ),
                       ],
@@ -218,7 +237,8 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                                     dias[i],
                                   ).where((r) => r.dueAt != null).toList(),
                                   colorDe: colorDe,
-                                  ahora: dias[i] == hoy ? ahora : null,
+                                  ahora: ahora,
+                                  esHoy: dias[i] == hoy,
                                 ),
                               ),
                           ],
@@ -271,40 +291,87 @@ class _CabeceraDia extends StatelessWidget {
   }
 }
 
-/// Reparte en columnas los eventos que se solapan.
-List<(Ocurrencia, int, int, int, int)> repartir(List<Ocurrencia> ocs, Fecha d) {
-  final items = [for (final o in ocs) (o, tramoEnDia(o, d))]..sort((a, b) => a.$2.$1.compareTo(b.$2.$1));
-  final res = <(Ocurrencia, int, int, int, int)>[];
-  var grupo = <(Ocurrencia, int, int, int)>[];
-  var finGrupo = -1;
-  var finesColumna = <int>[];
+/// Dónde va un evento con hora dentro de su día.
+class Colocado {
+  Colocado(this.o, this.ini, this.fin, this.columna, this.columnas, this.nivel);
 
-  void cerrar() {
-    final n = finesColumna.length;
-    for (final g in grupo) {
-      res.add((g.$1, g.$2, g.$3, g.$4, n));
-    }
-    grupo = [];
-    finesColumna = [];
-  }
+  final Ocurrencia o;
 
-  for (final (o, (ini, fin)) in items) {
-    if (grupo.isNotEmpty && ini >= finGrupo) {
-      cerrar();
-      finGrupo = -1;
-    }
-    var col = finesColumna.indexWhere((f) => f <= ini);
-    if (col == -1) {
-      col = finesColumna.length;
-      finesColumna.add(fin);
+  /// Minutos desde las 00:00.
+  final int ini, fin;
+
+  /// Columna dentro de su grupo de eventos que empiezan a la vez, y cuántas hay.
+  final int columna, columnas;
+
+  /// 0 = a ras del día; 1, 2… = encima de otro evento que empezó antes, con sangría.
+  final int nivel;
+
+  /// Borde izquierdo de su grupo (fracción del ancho del día, ya con la sangría).
+  double izquierda = 0;
+}
+
+/// Minutos de diferencia por debajo de los cuales dos eventos que se solapan van uno al lado del otro.
+const int _juntos = 30;
+
+/// Coloca los eventos que se solapan como Notion Calendar (y Google):
+///  - los que empiezan casi a la vez (menos de 30 min) se reparten el ancho en columnas;
+///  - el que empieza más tarde encima de otro va por delante, con una sangría a la izquierda,
+///    para que se siga leyendo el título del de debajo.
+List<Colocado> colocar(List<Ocurrencia> ocs, Fecha d, {double sangria = 0.14, double minimo = 0.5}) {
+  final items = [for (final o in ocs) (o, tramoEnDia(o, d))]
+    ..sort((a, b) {
+      final c = a.$2.$1.compareTo(b.$2.$1);
+      return c != 0 ? c : (b.$2.$2 - b.$2.$1).compareTo(a.$2.$2 - a.$2.$1);
+    });
+
+  // 1. Grupos de eventos que empiezan juntos y se solapan.
+  final grupos = <List<(Ocurrencia, (int, int))>>[];
+  for (final it in items) {
+    final g = grupos.isEmpty ? null : grupos.last;
+    if (g != null && it.$2.$1 - g.first.$2.$1 < _juntos && g.any((x) => x.$2.$2 > it.$2.$1)) {
+      g.add(it);
     } else {
-      finesColumna[col] = fin;
+      grupos.add([it]);
     }
-    grupo.add((o, ini, fin, col));
-    if (fin > finGrupo) finGrupo = fin;
   }
-  if (grupo.isNotEmpty) cerrar();
+
+  // 2. Cada grupo empieza a la derecha de los eventos ya colocados que siguen en curso.
+  final res = <Colocado>[];
+  for (final g in grupos) {
+    final ini = g.first.$2.$1;
+    final fin = g.map((x) => x.$2.$2).reduce((a, b) => a > b ? a : b);
+    var izquierda = 0.0;
+    var nivel = 0;
+    for (final c in res) {
+      if (c.ini < fin && ini < c.fin) {
+        final borde = c.izquierda + (c.columna / c.columnas) * (1 - c.izquierda) + sangria;
+        if (borde > izquierda) izquierda = borde;
+        if (c.nivel + 1 > nivel) nivel = c.nivel + 1;
+      }
+    }
+    if (izquierda > 1 - minimo) izquierda = 1 - minimo;
+    for (var i = 0; i < g.length; i++) {
+      res.add(Colocado(g[i].$1, g[i].$2.$1, g[i].$2.$2, i, g.length, nivel)..izquierda = izquierda);
+    }
+  }
   return res;
+}
+
+/// Colores de un evento al estilo de Notion Calendar: fondo tenue del color, barra viva a la izquierda
+/// y texto del mismo tono, más claro en oscuro y más oscuro en claro. Los pasados, apagados.
+class TintaEvento {
+  const TintaEvento(this.fondo, this.barra, this.titulo, this.detalle);
+
+  final Color fondo, barra, titulo, detalle;
+
+  factory TintaEvento.de(Color color, Paleta p, bool oscuro, {bool pasado = false, bool resaltado = false}) {
+    final alfa = (oscuro ? 0.22 : 0.15) + (resaltado ? 0.10 : 0) - (pasado ? (oscuro ? 0.10 : 0.07) : 0);
+    final fondo = Color.alphaBlend(color.withValues(alpha: alfa), p.fondo);
+    final base = oscuro ? Color.lerp(color, Colors.white, 0.62)! : Color.lerp(color, Colors.black, 0.52)!;
+    final titulo = pasado ? Color.lerp(base, p.secundario, 0.55)! : base;
+    final barra = pasado ? color.withValues(alpha: 0.55) : color;
+    return TintaEvento(fondo, barra, titulo, titulo.withValues(alpha: 0.78));
+  }
 }
 
 class _ColumnaDia extends ConsumerWidget {
@@ -318,6 +385,7 @@ class _ColumnaDia extends ConsumerWidget {
     required this.recordatorios,
     required this.colorDe,
     required this.ahora,
+    required this.esHoy,
   });
 
   final Fecha dia;
@@ -328,13 +396,18 @@ class _ColumnaDia extends ConsumerWidget {
   final List<Ocurrencia> ocurrencias;
   final List<Reminder> recordatorios;
   final Color Function(Reminder) colorDe;
-  final DateTime? ahora;
+  final DateTime ahora;
+  final bool esHoy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = Paleta.de(context);
+    final oscuro = Theme.of(context).brightness == Brightness.dark;
     final repoR = ref.watch(recordatoriosRepoProvider);
-    final bloques = repartir(ocurrencias, dia);
+    final soloLectura = ref.watch(soloLecturaProvider);
+    // Sangría de los eventos que van encima de otro: unos 14 % del día, entre 10 y 40 px.
+    final sangria = anchoDia <= 0 ? 0.14 : (anchoDia * 0.14).clamp(10.0, 40.0) / anchoDia;
+    final bloques = colocar(ocurrencias, dia, sangria: sangria);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: (d) {
@@ -346,24 +419,36 @@ class _ColumnaDia extends ConsumerWidget {
         children: [
           Positioned.fill(
             child: CustomPaint(
-              painter: _Lineas(altoHora: altoHora, color: p.linea, primera: indice == 0),
+              painter: _Lineas(
+                altoHora: altoHora,
+                color: p.linea,
+                primera: indice == 0,
+                // Fin de semana algo más oscuro, como en Notion Calendar.
+                fondo: dia.diaSemana >= 6 ? p.texto.withValues(alpha: oscuro ? 0.018 : 0.025) : null,
+              ),
             ),
           ),
-          for (final (o, ini, fin, col, cols) in bloques)
-            BloqueEvento(
-              key: ValueKey('${o.evento.id}-${o.dia.iso}'),
-              ocurrencia: o,
-              top: ini * altoHora / 60,
-              alto: (fin - ini) * altoHora / 60,
-              left: col * anchoDia / cols,
-              ancho: anchoDia / cols,
-              anchoDia: anchoDia,
-              altoHora: altoHora,
-              indiceDia: indice,
-              totalDias: totalDias,
-              esInicio: o.dia == dia,
-              esFin: o.ultimoDia == dia,
-            ),
+          for (final c in bloques)
+            Builder(builder: (context) {
+              final ancho = (1 - c.izquierda) * anchoDia / c.columnas;
+              return BloqueEvento(
+                key: ValueKey('${c.o.evento.id}-${c.o.dia.iso}'),
+                ocurrencia: c.o,
+                top: c.ini * altoHora / 60,
+                alto: (c.fin - c.ini) * altoHora / 60,
+                left: c.izquierda * anchoDia + c.columna * ancho,
+                ancho: ancho,
+                anchoDia: anchoDia,
+                altoHora: altoHora,
+                indiceDia: indice,
+                totalDias: totalDias,
+                esInicio: c.o.dia == dia,
+                esFin: c.o.ultimoDia == dia,
+                encima: c.nivel > 0,
+                soloLectura: soloLectura(c.o.evento),
+                pasado: c.o.fin != null && !c.o.fin!.isAfter(ahora),
+              );
+            }),
           for (final r in recordatorios)
             Positioned(
               top: minutosDelDia(r.dueAt!) * altoHora / 60,
@@ -372,8 +457,9 @@ class _ColumnaDia extends ConsumerWidget {
               height: 22,
               child: Container(
                 decoration: BoxDecoration(
-                  color: Color.alphaBlend(colorDe(r).withValues(alpha: 0.14), p.fondo),
+                  color: Color.alphaBlend(colorDe(r).withValues(alpha: oscuro ? 0.16 : 0.12), p.fondo),
                   borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: p.fondo, width: 1),
                 ),
                 child: ChipRecordatorio(
                   r: r,
@@ -383,10 +469,10 @@ class _ColumnaDia extends ConsumerWidget {
                 ),
               ),
             ),
-          if (ahora != null)
+          if (esHoy)
             Positioned(
-              top: minutosDelDia(ahora!) * altoHora / 60 - 1,
-              left: 0,
+              top: minutosDelDia(ahora) * altoHora / 60 - 1,
+              left: -4,
               right: 0,
               child: IgnorePointer(
                 child: Row(
@@ -408,13 +494,15 @@ class _ColumnaDia extends ConsumerWidget {
 }
 
 class _Lineas extends CustomPainter {
-  _Lineas({required this.altoHora, required this.color, required this.primera});
+  _Lineas({required this.altoHora, required this.color, required this.primera, this.fondo});
   final double altoHora;
   final Color color;
   final bool primera;
+  final Color? fondo;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (fondo != null) canvas.drawRect(Offset.zero & size, Paint()..color = fondo!);
     final pincel = Paint()
       ..color = color
       ..strokeWidth = 1;
@@ -422,7 +510,7 @@ class _Lineas extends CustomPainter {
       final y = h * altoHora + 0.5;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), pincel);
     }
-    // Separación entre días más suave que las horas (como en Calendario).
+    // Separación entre días más suave que las horas.
     canvas.drawLine(
       const Offset(0.5, 0),
       Offset(0.5, size.height),
@@ -433,10 +521,11 @@ class _Lineas extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Lineas old) => old.altoHora != altoHora || old.color != color;
+  bool shouldRepaint(_Lineas old) => old.altoHora != altoHora || old.color != color || old.fondo != fondo;
 }
 
-/// Bloque de un evento: se arrastra para moverlo y se estira por abajo para cambiar la duración.
+/// Bloque de un evento: se arrastra para moverlo y se estira por abajo para cambiar la duración
+/// (salvo los de calendarios suscritos, que solo se abren).
 class BloqueEvento extends ConsumerStatefulWidget {
   const BloqueEvento({
     super.key,
@@ -451,6 +540,9 @@ class BloqueEvento extends ConsumerStatefulWidget {
     required this.totalDias,
     required this.esInicio,
     required this.esFin,
+    this.encima = false,
+    this.soloLectura = false,
+    this.pasado = false,
   });
 
   final Ocurrencia ocurrencia;
@@ -465,6 +557,13 @@ class BloqueEvento extends ConsumerStatefulWidget {
   final bool esInicio;
   final bool esFin;
 
+  /// Va encima de otro evento que empezó antes: lleva un borde del color del fondo para separarlo.
+  final bool encima;
+  final bool soloLectura;
+
+  /// Ya ha terminado: se ve apagado.
+  final bool pasado;
+
   @override
   ConsumerState<BloqueEvento> createState() => _BloqueEventoState();
 }
@@ -474,6 +573,7 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
   double _dy = 0;
   double _dFin = 0;
   bool _activo = false;
+  bool _encima = false; // ratón encima
 
   double get _pxPaso => widget.altoHora * _paso / 60;
 
@@ -520,82 +620,95 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
     final alto = (widget.alto + (_dFin / _pxPaso).round() * _pxPaso).clamp(_pxPaso, 24 * widget.altoHora);
     final top = widget.top + (_dy / _pxPaso).round() * _pxPaso;
     final dx = _dias * widget.anchoDia;
-    final corto = alto < 36;
-
-    // Como en Calendario: fondo tenue del color, barra a la izquierda y texto del mismo tono.
     final oscuro = Theme.of(context).brightness == Brightness.dark;
-    final tinta = Color.lerp(color, p.texto, oscuro ? 0.45 : 0.35)!;
+    final t = TintaEvento.de(color, p, oscuro, pasado: widget.pasado && !_activo, resaltado: _encima || _activo);
+
+    // Una línea («Título 9:30») si es corto; si no, título arriba y la hora debajo (Notion Calendar).
+    final corto = alto < 34;
+    final instante = o.inicio == o.fin; // entregas: solo una hora
+    final hora = instante ? horaTexto(o.inicio!) : rangoHoras(o);
+    final estiloTitulo = Tipo.secundario.copyWith(color: t.titulo, fontWeight: FontWeight.w600, fontSize: 12.5, height: 1.25);
+    final estiloDetalle = Tipo.secundario.copyWith(color: t.detalle, fontSize: 11.5, height: 1.3);
+    final estrecho = widget.ancho < 64;
+    final lineasTitulo = ((alto - 8 - (estrecho ? 0 : 15)) / 15.6).floor().clamp(1, 6);
+
+    final texto = corto
+        ? Text.rich(
+            TextSpan(children: [
+              TextSpan(text: e.title, style: estiloTitulo),
+              if (widget.esInicio && !estrecho) TextSpan(text: '  ${horaTexto(o.inicio!)}', style: estiloDetalle),
+            ]),
+            maxLines: 1,
+            softWrap: false,
+            overflow: estrecho ? TextOverflow.clip : TextOverflow.ellipsis,
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                e.title,
+                maxLines: lineasTitulo,
+                softWrap: !estrecho,
+                overflow: estrecho ? TextOverflow.clip : TextOverflow.ellipsis,
+                style: estiloTitulo,
+              ),
+              if (!estrecho) ...[
+                Text(hora, maxLines: 1, overflow: TextOverflow.clip, style: estiloDetalle),
+                if (e.location.isNotEmpty && alto > 64)
+                  Text(e.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: estiloDetalle),
+              ],
+            ],
+          );
+
     final cuerpo = Container(
       margin: const EdgeInsets.only(right: 2, bottom: 1),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Color.alphaBlend(color.withValues(alpha: _activo ? 0.4 : (oscuro ? 0.26 : 0.16)), p.fondo),
+        color: t.fondo,
         borderRadius: BorderRadius.circular(5),
+        // Encima de otro evento: un filo del color del fondo los separa (como en Notion Calendar).
+        border: widget.encima ? Border.all(color: p.fondo, width: 1.5) : null,
         boxShadow: _activo
-            ? [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 3))]
-            : null,
+            ? [BoxShadow(color: Colors.black.withValues(alpha: 0.28), blurRadius: 12, offset: const Offset(0, 4))]
+            : widget.encima
+                ? [BoxShadow(color: Colors.black.withValues(alpha: oscuro ? 0.30 : 0.08), blurRadius: 4, offset: const Offset(0, 1))]
+                : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(width: 3, color: color),
+          Container(width: 3, color: t.barra),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(5, 3, 3, 2),
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      corto && widget.esInicio ? '${horaTexto(o.inicio!)} ${e.title}' : e.title,
-                      maxLines: corto ? 1 : 3,
-                      softWrap: widget.ancho > 64,
-                      overflow: widget.ancho > 64 ? TextOverflow.ellipsis : TextOverflow.clip,
-                      style: Tipo.secundario.copyWith(color: tinta, fontWeight: FontWeight.w600, height: 1.25),
-                    ),
-                    if (!corto && widget.ancho > 60) ...[
-                      Text(
-                        rangoHoras(o),
-                        maxLines: 1,
-                        overflow: TextOverflow.clip,
-                        style: Tipo.secundario.copyWith(color: tinta.withValues(alpha: 0.8), fontSize: 12, height: 1.3),
-                      ),
-                      if (e.location.isNotEmpty)
-                        Text(
-                          e.location,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Tipo.secundario.copyWith(color: tinta.withValues(alpha: 0.8), fontSize: 12),
-                        ),
-                    ],
-                  ],
-                ),
-              ),
+              padding: EdgeInsets.fromLTRB(6, corto ? 1 : 4, 4, 2),
+              child: SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: texto),
             ),
           ),
         ],
       ),
     );
 
-    // Con el dedo: mantener pulsado y arrastrar (para no robar el desplazamiento).
-    // Con el ratón: arrastrar directamente.
-    final mover = GestureDetector(
-      supportedDevices: dedo,
-      onTap: () => abrirOcurrencia(context, ref, o),
-      onLongPressStart: (_) => setState(() => _activo = true),
-      onLongPressMoveUpdate: (d) => setState(() {
-        _dx = d.offsetFromOrigin.dx;
-        _dy = d.offsetFromOrigin.dy;
-      }),
-      onLongPressEnd: (_) => _soltarMover(),
-      child: MouseRegion(
-        cursor: _activo ? SystemMouseCursors.grabbing : SystemMouseCursors.click,
+    void abrir() => abrirOcurrencia(context, ref, o);
+    final Widget interactivo;
+    if (widget.soloLectura) {
+      interactivo = GestureDetector(onTap: abrir, child: cuerpo);
+    } else {
+      // Con el dedo: mantener pulsado y arrastrar (para no robar el desplazamiento).
+      // Con el ratón: arrastrar directamente.
+      interactivo = GestureDetector(
+        supportedDevices: dedo,
+        onTap: abrir,
+        onLongPressStart: (_) => setState(() => _activo = true),
+        onLongPressMoveUpdate: (d) => setState(() {
+          _dx = d.offsetFromOrigin.dx;
+          _dy = d.offsetFromOrigin.dy;
+        }),
+        onLongPressEnd: (_) => _soltarMover(),
         child: GestureDetector(
           supportedDevices: raton,
           dragStartBehavior: DragStartBehavior.down,
-          onTap: () => abrirOcurrencia(context, ref, o),
+          onTap: abrir,
           onPanStart: (_) => setState(() => _activo = true),
           onPanUpdate: (d) => setState(() {
             _dx += d.delta.dx;
@@ -604,7 +717,13 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
           onPanEnd: (_) => _soltarMover(),
           child: cuerpo,
         ),
-      ),
+      );
+    }
+    final mover = MouseRegion(
+      cursor: _activo ? SystemMouseCursors.grabbing : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _encima = true),
+      onExit: (_) => setState(() => _encima = false),
+      child: interactivo,
     );
 
     return AnimatedPositioned(
@@ -621,7 +740,7 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
           children: [
             Positioned.fill(child: mover),
             // Asa para estirar (cambia la hora de fin).
-            if (widget.esFin)
+            if (widget.esFin && !widget.soloLectura)
               Positioned(
                 left: 0,
                 right: 0,

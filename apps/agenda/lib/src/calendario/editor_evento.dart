@@ -14,6 +14,7 @@ Future<void> nuevoEvento(BuildContext context, Fecha dia, {int? minutos}) =>
 Future<void> abrirEvento(BuildContext context, WidgetRef ref, String id, {Fecha? dia}) async {
   final e = await ref.read(eventosRepoProvider).obtener(id);
   if (e == null || !context.mounted) return;
+  if (ref.read(soloLecturaProvider)(e)) return verEventoSuscrito(context, ref, e, dia: dia);
   final serie = Repeticion.de(e.repeat) != Repeticion.ninguna;
   await mostrarPanel<void>(context, builder: (_) => EditorEvento(evento: e, ocurrencia: serie ? dia : null));
 }
@@ -21,7 +22,75 @@ Future<void> abrirEvento(BuildContext context, WidgetRef ref, String id, {Fecha?
 /// Abre la repetición concreta que se ha tocado (o la ficha de un festivo).
 Future<void> abrirOcurrencia(BuildContext context, WidgetRef ref, Ocurrencia o) {
   if (esDiaEspecial(o.evento)) return verDiaEspecial(context, o.evento);
+  if (ref.read(soloLecturaProvider)(o.evento)) {
+    return verEventoSuscrito(context, ref, o.evento, dia: o.dia, inicio: o.inicio, fin: o.fin);
+  }
   return abrirEvento(context, ref, o.evento.id, dia: o.dia);
+}
+
+/// Ficha de un evento de un calendario suscrito (.ics): se lee, pero se cambia en su origen.
+Future<void> verEventoSuscrito(BuildContext context, WidgetRef ref, Event e,
+    {Fecha? dia, DateTime? inicio, DateTime? fin}) {
+  final cal = (ref.read(calendariosProvider).value ?? const <Calendar>[]).where((c) => c.id == e.calendarId).firstOrNull;
+  final color = colorEvento(e);
+  String cuando;
+  if (e.allDay) {
+    final a = Fecha.parse(e.startDate)!, b = Fecha.parse(e.endDate)!;
+    final d = dia ?? a;
+    final dur = a.diasHasta(b);
+    cuando = dur == 0 ? fechaLarga(d) : '${fechaLarga(d)} – ${fechaLarga(d.sumarDias(dur))}';
+  } else {
+    final i = inicio ?? e.startAt!, f = fin ?? e.endAt!;
+    final d = Fecha.deInstante(i);
+    cuando = i == f ? '${fechaLarga(d)} · ${horaTexto(i)}' : '${fechaLarga(d)} · ${horaTexto(i)} – ${horaTexto(f)}';
+  }
+  return showDialog<void>(
+    context: context,
+    builder: (context) {
+      final p = Paleta.de(context);
+      Widget linea(IconData icono, Widget texto) => Padding(
+            padding: const EdgeInsets.only(top: Esp.x3),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icono, size: 18, color: p.secundario)),
+              const SizedBox(width: Esp.x3),
+              Expanded(child: texto),
+            ]),
+          );
+      return AlertDialog(
+        titlePadding: const EdgeInsets.fromLTRB(Esp.x6, Esp.x6, Esp.x6, 0),
+        title: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 4,
+            height: 24,
+            margin: const EdgeInsets.only(right: Esp.x3, top: 2),
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+          ),
+          Expanded(child: SelectableText(e.title)),
+        ]),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              linea(LucideIcons.clock, Text(cuando, style: Tipo.texto.copyWith(color: p.texto))),
+              if (e.location.isNotEmpty)
+                linea(LucideIcons.mapPin, SelectableText(e.location, style: Tipo.texto.copyWith(color: p.texto))),
+              if (cal != null)
+                linea(
+                    LucideIcons.calendarDays,
+                    Text('${cal.name} · suscrito', style: Tipo.texto.copyWith(color: p.texto))),
+              if (e.notes.isNotEmpty)
+                linea(LucideIcons.textAlignStart,
+                    SelectableText(e.notes, style: Tipo.secundario.copyWith(color: p.texto, fontSize: 14, height: 1.45))),
+              const SizedBox(height: Esp.x4),
+              Text('Viene de un calendario suscrito: se actualiza solo desde su enlace y aquí no se edita.',
+                  style: Tipo.secundario.copyWith(color: p.secundario)),
+            ]),
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cerrar'))],
+      );
+    },
+  );
 }
 
 /// Ficha de un festivo o día importante (vienen con la app y no se editan).
@@ -98,7 +167,9 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
       _rep = Repeticion.ninguna;
       _aviso = _todoElDia ? null : 10;
       _color = 1;
-      _cal = ref.read(prefsCalendariosProvider).porDefecto;
+      final porDefecto = ref.read(prefsCalendariosProvider).porDefecto;
+      // En un calendario suscrito no se pueden crear eventos (los pondría el enlace).
+      _cal = ref.read(suscripcionesProvider).containsKey(porDefecto) ? null : porDefecto;
     } else {
       _todoElDia = ev.allDay;
       if (ev.allDay) {
@@ -336,7 +407,11 @@ class _EditorEventoState extends ConsumerState<EditorEvento> {
   @override
   Widget build(BuildContext context) {
     final p = Paleta.de(context);
-    final cals = ref.watch(calendariosProvider).value ?? const <Calendar>[];
+    final suscritos = ref.watch(suscripcionesProvider);
+    final cals = [
+      for (final c in ref.watch(calendariosProvider).value ?? const <Calendar>[])
+        if (!suscritos.containsKey(c.id)) c,
+    ];
     final cal = cals.where((c) => c.id == _cal).firstOrNull;
     final colorActual = colorElegible(cal?.color ?? _color);
 

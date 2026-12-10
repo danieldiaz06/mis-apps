@@ -59,8 +59,12 @@ class ControladorNota extends TextEditingController {
     while (p < minimo && viejo.codeUnitAt(p) == t.codeUnitAt(p)) {
       p++;
     }
+    // Con letras repetidas («ll», «rr», espacios…) el cambio podría estar en varios sitios:
+    // el cursor del teclado dice dónde fue.
     if (nuevo.selection.isValid && t.length > viejo.length) {
       p = math.min(p, math.max(0, nuevo.selection.end - (t.length - viejo.length)));
+    } else if (nuevo.selection.isValid && nuevo.selection.isCollapsed && t.length < viejo.length) {
+      p = math.min(p, nuevo.selection.end);
     }
     var s = 0;
     while (s < viejo.length - p && s < t.length - p && viejo.codeUnitAt(viejo.length - 1 - s) == t.codeUnitAt(t.length - 1 - s)) {
@@ -121,9 +125,11 @@ class ControladorNota extends TextEditingController {
     }
     _pendiente = null;
     final mismo = r.texto == nuevo.text;
+    // Si el texto queda tal cual lo propone el teclado, el cursor también va donde dice el teclado
+    // (en el iPhone, el autocorrector y las sugerencias no siempre lo dejan al final de lo escrito).
     _poner(
       r,
-      TextSelection.collapsed(offset: c),
+      mismo && nuevo.selection.isValid ? nuevo.selection : TextSelection.collapsed(offset: c),
       composing: mismo ? nuevo.composing : TextRange.empty,
       agrupar: ins.length <= 1 && ins != '\n',
     );

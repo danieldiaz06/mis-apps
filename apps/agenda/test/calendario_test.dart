@@ -1,6 +1,7 @@
 import 'package:agenda/main.dart';
 import 'package:agenda/src/calendario/comun.dart';
 import 'package:agenda/src/calendario/mes.dart';
+import 'package:agenda/src/calendario/meses.dart';
 import 'package:agenda/src/calendario/rejilla.dart';
 import 'package:datos/datos.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -49,17 +50,26 @@ void main() {
     if (conCapturas) await cargarFuentes();
   });
 
-  test('reparto de eventos solapados en columnas', () {
+  test('eventos que coinciden: juntos en columnas o uno encima de otro con sangría', () {
     final hoy = Tiempo.hoy();
     Event ev(String id, int h1, int m1, int h2, int m2) => Event(
         id: id, title: id, location: '', notes: '', color: 0, allDay: false, repeat: 'none', alarm: false, excludedDates: '',
         startAt: hoy.aLas(h1, m1), endAt: hoy.aLas(h2, m2),
         createdAt: DateTime.utc(2026), updatedAt: DateTime.utc(2026), dirty: false, rev: 0);
-    final ocs = RepoEventos.expandir([ev('a', 14, 0, 15, 30), ev('b', 14, 30, 15, 0), ev('c', 16, 0, 17, 0)], hoy, hoy);
-    final r = {for (final x in repartir(ocs, hoy)) x.$1.evento.id: (x.$4, x.$5)};
-    expect(r['a'], (0, 2));
-    expect(r['b'], (1, 2));
-    expect(r['c'], (0, 1), reason: 'no se solapa: ocupa todo el ancho');
+    final ocs = RepoEventos.expandir(
+        [ev('a', 14, 0, 15, 30), ev('d', 14, 10, 15, 0), ev('b', 14, 30, 15, 0), ev('c', 16, 0, 17, 0), ev('e', 9, 0, 11, 0),
+         ev('f', 10, 0, 10, 30)],
+        hoy,
+        hoy);
+    final r = {for (final x in colocar(ocs, hoy)) x.o.evento.id: x};
+    // a y d empiezan con menos de 30 min de diferencia: se reparten el ancho.
+    expect((r['a']!.columna, r['a']!.columnas, r['a']!.nivel, r['a']!.izquierda), (0, 2, 0, 0.0));
+    expect((r['d']!.columna, r['d']!.columnas), (1, 2));
+    // b empieza 30 min después: va encima, a la derecha de lo que tapa (como mucho hasta la mitad).
+    expect((r['b']!.columnas, r['b']!.nivel, r['b']!.izquierda), (1, 1, 0.5));
+    // f empieza una hora después que e: encima con la sangría normal.
+    expect((r['f']!.nivel, r['f']!.izquierda), (1, 0.14));
+    expect((r['c']!.columnas, r['c']!.nivel, r['c']!.izquierda), (1, 0, 0.0), reason: 'no se solapa: todo el ancho');
   });
 
   testWidgets('la semana empieza en lunes y muestra eventos y recordatorios con fecha', (tester) async {
@@ -233,6 +243,26 @@ void main() {
     sinErrores(tester);
   });
 
+  testWidgets('iPhone: «Hoy» vuelve al mes actual aunque te hayas ido lejos', (tester) async {
+    await abrir(tester, ancho: 390, alto: 844);
+    await tester.tap(find.byTooltip('Volver'));
+    await asentar(tester);
+    final hoy = Tiempo.hoy();
+    final mesActual = find.byKey(ValueKey('mes-${hoy.inicioMes.iso}'));
+    expect(mesActual, findsOneWidget);
+    // Bajar unos cuantos meses.
+    for (var i = 0; i < 6; i++) {
+      await tester.fling(
+          find.descendant(of: find.byType(MesesContinuos), matching: find.byType(CustomScrollView)), const Offset(0, -900), 3000);
+      await asentar(tester);
+    }
+    expect(mesActual, findsNothing, reason: 'el mes actual ya no se ve');
+    await tester.tap(find.byKey(const ValueKey('boton-hoy')));
+    await asentar(tester);
+    expect(mesActual, findsOneWidget, reason: 'vuelve al mes de hoy');
+    sinErrores(tester);
+  });
+
   testWidgets('iPhone: deslizar el día a la izquierda pasa al día siguiente', (tester) async {
     await abrir(tester, ancho: 390, alto: 844);
     final hoy = Tiempo.hoy();
@@ -295,6 +325,47 @@ void main() {
       final e = await evento(tester, n, 'Pádel');
       expect([e.calendarId, e.color], [ent, 4]);
       expect(ProviderScope.containerOf(tester.element(find.byType(AppAgenda))).read(prefsCalendariosProvider).porDefecto, ent, reason: 'el siguiente evento lo usa');
+      sinErrores(tester);
+    });
+
+    testWidgets('los eventos de un calendario suscrito se abren pero no se mueven ni se editan', (tester) async {
+      final n = await abrir(tester);
+      final hoy = Tiempo.hoy();
+      final campus = await real(tester, () => n.eventos.crearCalendario('Campus', 5));
+      await real(tester, () => n.eventos.crear(
+          titulo: 'Entrega práctica',
+          todoElDia: false,
+          inicio: hoy.sumarDias(2).aLas(16, 0),
+          fin: hoy.sumarDias(2).aLas(17, 0),
+          calendario: campus,
+          notas: 'Súbela al campus'));
+      ProviderScope.containerOf(tester.element(find.byType(VistaRejilla)))
+          .read(suscripcionesProvider.notifier)
+          .usar({campus: Suscripcion(id: campus, url: 'https://campus.ejemplo.es/calendario.ics')});
+      await asentar(tester);
+
+      final antes = await evento(tester, n, 'Entrega práctica');
+      final rejilla = tester.getSize(find.byType(VistaRejilla));
+      final titulo = find.descendant(of: find.byType(VistaRejilla), matching: find.text('Entrega práctica'));
+      await tester.drag(titulo, Offset((rejilla.width - 52) / 7, 52), kind: PointerDeviceKind.mouse);
+      await asentar(tester);
+      expect((await evento(tester, n, 'Entrega práctica')).startAt, antes.startAt, reason: 'no se puede mover');
+
+      await tester.tap(titulo);
+      await asentar(tester);
+      expect(find.text('Súbela al campus'), findsOneWidget, reason: 'se ve la ficha con sus notas');
+      expect(find.widgetWithText(TextField, 'Entrega práctica'), findsNothing, reason: 'no abre el editor');
+      await tester.tap(find.text('Cerrar'));
+      await asentar(tester);
+
+      // En el editor de un evento nuevo no se ofrece el calendario suscrito.
+      await tester.tap(find.byTooltip('Nuevo evento (Ctrl+N)'));
+      await asentar(tester);
+      final selector = find.byKey(const ValueKey('elegir-calendario'));
+      await tester.ensureVisible(selector);
+      await tester.tap(selector);
+      await asentar(tester);
+      expect(find.text('Campus'), findsNothing);
       sinErrores(tester);
     });
   });

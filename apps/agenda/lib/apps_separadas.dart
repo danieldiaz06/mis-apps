@@ -2,6 +2,8 @@
 /// Usan las mismas pantallas que Agenda; cada una vive en `apps/<nombre>` con su icono y su widget.
 library;
 
+import 'dart:io' show Platform;
+
 import 'package:datos/datos.dart';
 import 'package:diseno/diseno.dart';
 import 'package:flutter/services.dart';
@@ -66,11 +68,20 @@ enum AppSeparada {
     AppSeparada.notas => const InicioNotas(empezarEnTodas: true),
   };
 
+  /// Qué avisa en este dispositivo. En Windows, Calendario se queda en segundo plano y avisa
+  /// de todo (eventos y recordatorios); Recordatorios no, para que no lleguen repetidos.
+  List<EspecTabla> get avisosAqui => !Platform.isWindows
+      ? conAvisos
+      : switch (this) {
+          AppSeparada.calendario => [especEvents, especReminders],
+          _ => const [],
+        };
+
   /// Arranca la app (el main de cada una).
   Future<void> lanzar() => lanzarApp(
     nombre: nombre,
     tablas: tablas,
-    conAvisos: conAvisos,
+    conAvisos: avisosAqui,
     app: AppSola(app: this),
   );
 }

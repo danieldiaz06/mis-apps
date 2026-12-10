@@ -31,6 +31,10 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
   Fecha _mesVisible = Tiempo.hoy().inicioMes;
 
   Fecha _fecha = Tiempo.hoy();
+
+  /// Sube cada vez que se pulsa «Hoy»: las vistas que se desplazan solas (meses y años seguidos,
+  /// horas del día) se vuelven a crear colocadas en hoy y en la hora actual.
+  int _saltos = 0;
   bool _buscando = false;
   final _busqueda = TextEditingController();
   final _focoBusqueda = FocusNode();
@@ -67,7 +71,10 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
         _busqueda.clear();
       });
 
-  void _hoy() => setState(() => _ponerFecha(Tiempo.hoy()));
+  void _hoy() => setState(() {
+        _ponerFecha(Tiempo.hoy());
+        _saltos++;
+      });
 
   /// iPhone: sube un nivel (día → mes → año).
   void _subir() => setState(() {
@@ -175,16 +182,16 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
       cuerpo = switch (_vista) {
         VistaCal.mes => VistaMes(fecha: _fecha, onDia: (f) => _irADia(f)),
         VistaCal.semana => VistaRejilla(
-            key: const ValueKey('semana'),
+            key: ValueKey('semana-$_saltos'),
             dias: [for (var i = 0; i < 7; i++) _fecha.lunes.sumarDias(i)],
             onDia: (f) => _irADia(f),
           ),
         VistaCal.varios => VistaRejilla(
-            key: const ValueKey('varios'),
+            key: ValueKey('varios-$_saltos'),
             dias: [for (var i = 0; i < 3; i++) _fecha.sumarDias(i)],
             onDia: (f) => _irADia(f),
           ),
-        VistaCal.dia => VistaRejilla(key: const ValueKey('dia'), dias: [_fecha], onDia: (f) => _irADia(f)),
+        VistaCal.dia => VistaRejilla(key: ValueKey('dia-$_saltos'), dias: [_fecha], onDia: (f) => _irADia(f)),
         VistaCal.anio => VistaAnio(
             key: ValueKey('anio-${_fecha.anio}'),
             anio: _fecha.anio,
@@ -335,7 +342,7 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
           _Barra(titulo: 'Calendario', acciones: _accionesComunes()),
           Expanded(
             child: VistaAnio(
-              key: ValueKey('anio-${_fecha.anio}'),
+              key: ValueKey('anio-${_fecha.anio}-$_saltos'),
               anio: _fecha.anio,
               continua: true,
               onMes: (m) => setState(() {
@@ -382,7 +389,7 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
                   },
                 )
               : MesesContinuos(
-                  key: ValueKey('meses-${_estiloMes.name}'),
+                  key: ValueKey('meses-${_estiloMes.name}-$_saltos'),
                   mes: _mesVisible,
                   elegido: _fecha,
                   estilo: _estiloMes,
@@ -459,7 +466,7 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
                 }),
               ),
             VistaCal.varios => deslizable(VistaRejilla(
-                key: const ValueKey('varios'),
+                key: ValueKey('varios-$_saltos'),
                 dias: [for (var i = 0; i < 3; i++) _fecha.sumarDias(i)],
                 onDia: (f) => setState(() {
                   _ponerFecha(f);
@@ -467,7 +474,7 @@ class _InicioCalendarioState extends ConsumerState<InicioCalendario> {
                 }),
               )),
             _ => deslizable(VistaRejilla(
-                key: const ValueKey('dia'),
+                key: ValueKey('dia-$_saltos'),
                 dias: [_fecha],
                 cabecera: false,
                 onDia: (f) => setState(() => _ponerFecha(f)),

@@ -105,6 +105,7 @@ class _Celda extends ConsumerWidget {
     final p = Paleta.de(context);
     final repoE = ref.watch(eventosRepoProvider);
     final repoR = ref.watch(recordatoriosRepoProvider);
+    final soloLectura = ref.watch(soloLecturaProvider);
 
     return DragTarget<Arrastre>(
       onWillAcceptWithDetails: (d) => d.data.desde != dia,
@@ -174,11 +175,16 @@ class _Celda extends ConsumerWidget {
                         ),
                       ]),
                     );
+              final abrir = GestureDetector(onTap: () => abrirOcurrencia(context, ref, o), child: chip);
+              if (soloLectura(o.evento)) {
+                elementos.add(abrir);
+                continue;
+              }
               elementos.add(Draggable<Arrastre>(
                 data: Arrastre.evento(o.evento.id, dia),
                 feedback: _Fantasma(texto: o.evento.title, color: color),
                 childWhenDragging: Opacity(opacity: 0.3, child: chip),
-                child: GestureDetector(onTap: () => abrirOcurrencia(context, ref, o), child: chip),
+                child: abrir,
               ));
             }
             for (final r in recordatorios) {

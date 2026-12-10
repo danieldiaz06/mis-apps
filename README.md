@@ -48,6 +48,19 @@ Ctrl+1 Hoy · Ctrl+2 Calendario · Ctrl+3 Recordatorios · Ctrl+4 Notas · Ctrl+
 
 En un recordatorio con hora o un evento con aviso, activa **"Sonar como alarma"**. En iPhone con iOS 26 suena como una alarma del Reloj aunque esté en silencio; en Windows la notificación se queda en pantalla y repite el sonido hasta pulsar "Parar".
 
+### Avisos en el PC
+
+En Windows, **Calendario** avisa de los eventos y también de los recordatorios. Arranca con Windows oculto junto al reloj (icono de Calendario en la bandeja) y, al cerrar su ventana, sigue ahí avisando; así llegan también los que creas en el iPhone. Para abrirlo, haz clic en el icono; para cerrarlo del todo, clic derecho › *Salir*. Los recordatorios se quedan en pantalla hasta que los cierras, y las alarmas además suenan sin parar.
+
+## Calendarios suscritos (.ics)
+
+Para ver en tu calendario los de otros sitios (Canvas, Google, Outlook, iCloud…): **Calendarios › Suscribirse a un calendario…**, pega el enlace `.ics` (o `webcal://`), ponle nombre y color.
+
+- Se actualiza solo **cada hora** en el servidor, aunque no tengas ninguna app abierta, y llega a Windows, al iPhone y al widget. Con el botón ↻ junto al calendario se actualiza al momento.
+- Sus eventos se abren para leerlos (con sus notas y enlaces), pero **no se editan ni se mueven**: cambian en su origen. Tampoco se pueden crear eventos dentro.
+- Para quitarlo, la papelera junto al calendario (no pasa por «Eliminados recientemente»: vuelve con el mismo enlace).
+- En Canvas el enlace está en *Calendario › Feed de calendario*.
+
 ## Usar la agenda desde Claude (u otra IA)
 
 La agenda tiene un conector MCP: tu asistente puede ver y cambiar eventos, recordatorios y notas cuando se lo pides («apúntame el dentista el jueves a las 17:30», «¿qué tengo la semana que viene?»).

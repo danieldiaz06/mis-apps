@@ -54,6 +54,10 @@ class EditorNotaState extends ConsumerState<EditorNota> {
   String _guardadoTitulo = '';
   String _guardadoCuerpo = '';
   String _ultimoTexto = '';
+
+  /// Lo último que se ha guardado desde aquí: si la base de datos lo devuelve tarde (eco del propio
+  /// guardado, ya con más texto escrito encima) no se vuelve a cargar.
+  final _propios = <(String, String)>[];
   bool _ajustando = false;
   DateTime? _editada;
 
@@ -100,7 +104,12 @@ class EditorNotaState extends ConsumerState<EditorNota> {
       }
       return;
     }
-    // Cambio llegado por sincronización: se aplica si no hay nada pendiente de guardar aquí.
+    // Cambio llegado por sincronización: se aplica si no hay nada pendiente de guardar aquí
+    // y no es una versión que salió de este editor.
+    if (_propios.contains((n.title, n.content))) {
+      setState(() {});
+      return;
+    }
     final pendiente = _temporizador?.isActive ?? false;
     final cambiado = n.title != _guardadoTitulo || n.content != _guardadoCuerpo;
     if (cambiado && !pendiente && _titulo.text.trim() == _guardadoTitulo && _cuerpo.markdown == _guardadoCuerpo) {
@@ -150,6 +159,8 @@ class EditorNotaState extends ConsumerState<EditorNota> {
     if (t == _guardadoTitulo && c == _guardadoCuerpo) return;
     _guardadoTitulo = t;
     _guardadoCuerpo = c;
+    _propios.add((t, c));
+    if (_propios.length > 30) _propios.removeAt(0);
     _repo.guardar(widget.id, titulo: t, contenido: c);
   }
 
