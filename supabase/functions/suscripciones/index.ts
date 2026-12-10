@@ -12,7 +12,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { aFilas, enMadrid, type Fila, leerCalendario } from "./ics.ts";
 
-const bd = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+// Sin tipos generados del esquema: los tipos que deduce supabase-js de las consultas dinámicas
+// no ayudan aquí (igual que en asistente/herramientas.ts).
+// deno-lint-ignore no-explicit-any
+const bd: any = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
@@ -139,7 +142,7 @@ async function sincronizar(cal: Cal, textoYa?: string): Promise<{ eventos: numbe
         .eq("user_id", cal.user_id).eq("calendar_id", cal.id)
         .range(desde, desde + 999);
       if (error) throw new Error(error.message);
-      for (const e of data ?? []) existentes.set(e.id as string, e);
+      for (const e of (data ?? []) as Record<string, unknown>[]) existentes.set(e.id as string, e);
       if (!data || data.length < 1000) break;
     }
 
@@ -215,10 +218,10 @@ async function atender(req: Request): Promise<Response> {
     const { data: suyos, error: e1 } = await bd.from("calendars").select("id,source_url,sort_order")
       .eq("user_id", uid).is("deleted_at", null);
     if (e1) throw new Error(e1.message);
-    if ((suyos ?? []).filter((c) => c.source_url).length >= MAX_SUSCRIPCIONES) {
+    if ((suyos ?? []).filter((c: Cal) => c.source_url).length >= MAX_SUSCRIPCIONES) {
       throw new ErrorUso(`Como mucho ${MAX_SUSCRIPCIONES} calendarios suscritos`);
     }
-    if ((suyos ?? []).some((c) => c.source_url === url)) throw new ErrorUso("Ya estás suscrito a ese calendario");
+    if ((suyos ?? []).some((c: Cal) => c.source_url === url)) throw new ErrorUso("Ya estás suscrito a ese calendario");
     // Primero se comprueba que el enlace es un calendario de verdad.
     const texto = await descargar(url);
     let nombreIcs: string | undefined;
@@ -228,7 +231,7 @@ async function atender(req: Request): Promise<Response> {
       throw new ErrorUso(e instanceof Error ? e.message : String(e));
     }
     const nombre = (String(cuerpo.nombre ?? "").trim() || nombreIcs || new URL(url).hostname).slice(0, 60);
-    const orden = Math.max(-1, ...(suyos ?? []).map((c) => Number(c.sort_order) || 0)) + 1;
+    const orden = Math.max(-1, ...(suyos ?? []).map((c: { sort_order: unknown }) => Number(c.sort_order) || 0)) + 1;
     const cal: Cal = { id: crypto.randomUUID(), user_id: uid, name: nombre, color, source_url: url };
     const { error: e2 } = await bd.from("calendars").insert({ ...cal, sort_order: orden });
     if (e2) throw new Error(e2.message);
