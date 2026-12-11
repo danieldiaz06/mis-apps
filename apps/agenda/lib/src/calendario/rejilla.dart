@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'comun.dart';
 import 'editor_evento.dart';
 
-const double _anchoHoras = 52;
+/// Ancho de la columna de las horas: en el iPhone justo; en pantallas anchas con aire (Notion Calendar).
+double _anchoHorasDe(BuildContext context) => MediaQuery.sizeOf(context).width < 600 ? 52 : 68;
 const int _paso = 15; // minutos al arrastrar
 
 /// Vista de semana (7 días) o de día (1 día) con rejilla horaria.
@@ -28,7 +29,7 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
   ScrollController? _scrollCreado;
   ScrollController get _scroll => _scrollCreado!;
 
-  double get _altoHora => MediaQuery.sizeOf(context).width < 600 ? 48 : 52;
+  double get _altoHora => MediaQuery.sizeOf(context).width < 600 ? 48 : 64;
 
   @override
   void didChangeDependencies() {
@@ -38,7 +39,8 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
     final ahora = ref.read(relojProvider).value ?? Tiempo.ahoraUtc();
     final hoy = Fecha.deInstante(ahora);
     final hora = widget.dias.contains(hoy) ? (minutosDelDia(ahora) / 60 - 3).clamp(7.0, 16.0) : 7.0;
-    _scrollCreado = ScrollController(initialScrollOffset: hora * _altoHora);
+    // Un poco por encima de la hora, para que su etiqueta no quede cortada arriba.
+    _scrollCreado = ScrollController(initialScrollOffset: hora * _altoHora - Esp.x3);
   }
 
   @override
@@ -62,6 +64,8 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
     final estrecha = MediaQuery.sizeOf(context).width < 600;
     final unDia = dias.length == 1;
     final altoHora = _altoHora;
+    final anchoHoras = _anchoHorasDe(context);
+    final holgado = !estrecha;
 
     Color colorDe(Reminder r) => r.listId == null ? p.acento : (colorLista[r.listId] ?? p.acento);
 
@@ -79,20 +83,20 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
             child: GestureDetector(
               onTap: () => abrirOcurrencia(context, ref, o),
               child: Container(
-                height: 22,
-                margin: const EdgeInsets.only(bottom: 2, right: 2),
+                height: holgado ? 24 : 22,
+                margin: EdgeInsets.only(bottom: holgado ? 4 : 2, right: holgado ? 6 : 2),
                 clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(color: t.fondo, borderRadius: BorderRadius.circular(4)),
+                decoration: BoxDecoration(color: t.fondo, borderRadius: BorderRadius.circular(holgado ? 6 : 4)),
                 child: Row(
                   children: [
                     Container(width: 3, color: t.barra),
-                    const SizedBox(width: 6),
+                    SizedBox(width: holgado ? 8 : 6),
                     Expanded(
                       child: Text(
                         o.evento.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Tipo.secundario.copyWith(color: t.titulo, fontWeight: FontWeight.w600, fontSize: 12.5),
+                        style: Tipo.secundario.copyWith(color: t.titulo, fontWeight: FontWeight.w500, fontSize: 12.5),
                       ),
                     ),
                   ],
@@ -104,8 +108,9 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
       }
       for (final r in recordatoriosDelDia(recs, d).where((r) => r.dueAt == null)) {
         l.add(
-          SizedBox(
-            height: 22,
+          Container(
+            height: holgado ? 24 : 22,
+            margin: EdgeInsets.only(bottom: holgado ? 4 : 0, right: holgado ? 6 : 0),
             child: ChipRecordatorio(r: r, color: colorDe(r), onCompletar: (v) => repoR.completar(r.id, v)),
           ),
         );
@@ -124,13 +129,13 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
             ),
             child: Row(
               children: [
-                const SizedBox(width: _anchoHoras),
+                SizedBox(width: anchoHoras),
                 for (final d in dias)
                   Expanded(
                     child: InkWell(
                       onTap: unDia ? null : () => widget.onDia(d),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: Esp.x2),
+                        padding: EdgeInsets.symmetric(vertical: holgado ? Esp.x3 : Esp.x2),
                         child: _CabeceraDia(dia: d, esHoy: d == hoy, estrecha: estrecha && !unDia),
                       ),
                     ),
@@ -140,7 +145,7 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
           ),
         if (hayTodoElDia)
           Container(
-            constraints: const BoxConstraints(maxHeight: 96),
+            constraints: BoxConstraints(maxHeight: holgado ? 120 : 96),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: p.linea)),
             ),
@@ -149,12 +154,14 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: _anchoHoras,
+                    width: anchoHoras,
                     child: Padding(
-                      padding: const EdgeInsets.only(top: Esp.x1, right: Esp.x1),
+                      padding: EdgeInsets.only(top: holgado ? Esp.x2 : Esp.x1, right: holgado ? Esp.x3 : Esp.x1),
                       child: Text(
                         'todo el día',
                         textAlign: TextAlign.right,
+                        maxLines: 1,
+                        softWrap: false,
                         style: Tipo.secundario.copyWith(color: p.secundario, fontSize: 11),
                       ),
                     ),
@@ -162,7 +169,7 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                   for (final d in dias)
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.all(2),
+                        padding: EdgeInsets.fromLTRB(holgado ? 4 : 2, holgado ? 6 : 2, holgado ? 0 : 2, holgado ? 2 : 2),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: todoElDia[d]!),
                       ),
                     ),
@@ -179,7 +186,7 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: _anchoHoras,
+                    width: anchoHoras,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -188,7 +195,7 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                           if (!dias.contains(hoy) || (minutosDelDia(ahora) - h * 60).abs() > 14)
                             Positioned(
                               top: h * altoHora - 7,
-                              right: Esp.x2,
+                              right: holgado ? Esp.x3 : Esp.x2,
                               child: Text(
                                 '${dosDigitos(h)}:00',
                                 style: Tipo.secundario.copyWith(color: p.secundario, fontSize: 11),
@@ -196,16 +203,12 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                             ),
                         if (dias.contains(hoy))
                           Positioned(
-                            top: minutosDelDia(ahora) * altoHora / 60 - 9,
-                            right: 4,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                              decoration: BoxDecoration(color: rojo, borderRadius: BorderRadius.circular(4)),
-                              child: Text(
-                                horaTexto(ahora),
-                                style: Tipo.secundario.copyWith(
-                                    color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600, height: 1.2),
-                              ),
+                            top: minutosDelDia(ahora) * altoHora / 60 - 8,
+                            right: holgado ? Esp.x3 : Esp.x2,
+                            child: Text(
+                              horaTexto(ahora),
+                              style: Tipo.secundario.copyWith(
+                                  color: p.texto, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2),
                             ),
                           ),
                       ],
@@ -239,6 +242,7 @@ class _VistaRejillaState extends ConsumerState<VistaRejilla> {
                                   colorDe: colorDe,
                                   ahora: ahora,
                                   esHoy: dias[i] == hoy,
+                                  hoyVisible: dias.contains(hoy),
                                 ),
                               ),
                           ],
@@ -266,18 +270,19 @@ class _CabeceraDia extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Paleta.de(context);
     final numero = Container(
-      width: 28,
-      height: 28,
+      constraints: const BoxConstraints(minWidth: 24),
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: esHoy ? rojo : null, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: esHoy ? rojo : null, borderRadius: BorderRadius.circular(5)),
       child: Text(
         '${dia.dia}',
-        style: Tipo.texto.copyWith(color: esHoy ? Colors.white : p.texto, fontWeight: FontWeight.w600),
+        style: Tipo.texto.copyWith(color: esHoy ? Colors.white : p.texto, fontWeight: FontWeight.w600, fontSize: 15),
       ),
     );
     final nombre = Text(
       estrecha ? iniciales[dia.diaSemana - 1] : nombresDia[dia.diaSemana - 1].substring(0, 3),
-      style: Tipo.secundario.copyWith(color: esHoy ? rojo : p.secundario, fontWeight: esHoy ? FontWeight.w600 : null),
+      style: Tipo.texto.copyWith(color: esHoy ? p.texto : p.secundario, fontWeight: esHoy ? FontWeight.w600 : FontWeight.w400, fontSize: 15),
     );
     if (estrecha) return Column(mainAxisSize: MainAxisSize.min, children: [nombre, numero]);
     return Row(
@@ -357,20 +362,34 @@ List<Colocado> colocar(List<Ocurrencia> ocs, Fecha d, {double sangria = 0.14, do
   return res;
 }
 
-/// Colores de un evento al estilo de Notion Calendar: fondo tenue del color, barra viva a la izquierda
-/// y texto del mismo tono, más claro en oscuro y más oscuro en claro. Los pasados, apagados.
+/// Colores de un evento al estilo de Notion Calendar: fondo pastel del color (vivo, no apagado),
+/// barra del color a la izquierda y el texto en el mismo tono, saturado (oscuro en claro, claro en
+/// oscuro). Los pasados, desvaídos hacia el fondo.
 class TintaEvento {
   const TintaEvento(this.fondo, this.barra, this.titulo, this.detalle);
 
   final Color fondo, barra, titulo, detalle;
 
   factory TintaEvento.de(Color color, Paleta p, bool oscuro, {bool pasado = false, bool resaltado = false}) {
-    final alfa = (oscuro ? 0.22 : 0.15) + (resaltado ? 0.10 : 0) - (pasado ? (oscuro ? 0.10 : 0.07) : 0);
-    final fondo = Color.alphaBlend(color.withValues(alpha: alfa), p.fondo);
-    final base = oscuro ? Color.lerp(color, Colors.white, 0.62)! : Color.lerp(color, Colors.black, 0.52)!;
-    final titulo = pasado ? Color.lerp(base, p.secundario, 0.55)! : base;
-    final barra = pasado ? color.withValues(alpha: 0.55) : color;
-    return TintaEvento(fondo, barra, titulo, titulo.withValues(alpha: 0.78));
+    final hsl = HSLColor.fromColor(color);
+    final gris = hsl.saturation < 0.2;
+    Color tono(double s, double l) =>
+        hsl.withSaturation(gris ? hsl.saturation : s.clamp(0.0, 1.0)).withLightness(l).toColor();
+    Color fondo, titulo;
+    if (oscuro) {
+      fondo = Color.alphaBlend(color.withValues(alpha: resaltado ? 0.36 : 0.28), p.fondo);
+      titulo = tono(hsl.saturation * 0.95, 0.76);
+    } else {
+      fondo = tono(hsl.saturation * 0.9, resaltado ? 0.86 : 0.91);
+      titulo = tono(hsl.saturation * 0.85, 0.36);
+    }
+    var barra = color;
+    if (pasado) {
+      fondo = Color.lerp(fondo, p.fondo, oscuro ? 0.45 : 0.5)!;
+      titulo = Color.lerp(titulo, p.fondo, 0.38)!;
+      barra = Color.lerp(color, p.fondo, 0.4)!;
+    }
+    return TintaEvento(fondo, barra, titulo, titulo.withValues(alpha: 0.8));
   }
 }
 
@@ -386,6 +405,7 @@ class _ColumnaDia extends ConsumerWidget {
     required this.colorDe,
     required this.ahora,
     required this.esHoy,
+    required this.hoyVisible,
   });
 
   final Fecha dia;
@@ -399,12 +419,16 @@ class _ColumnaDia extends ConsumerWidget {
   final DateTime ahora;
   final bool esHoy;
 
+  /// Hoy está en la semana visible: la línea de la hora cruza todos los días (Notion Calendar).
+  final bool hoyVisible;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = Paleta.de(context);
     final oscuro = Theme.of(context).brightness == Brightness.dark;
     final repoR = ref.watch(recordatoriosRepoProvider);
     final soloLectura = ref.watch(soloLecturaProvider);
+    final holgado = MediaQuery.sizeOf(context).width >= 600;
     // Sangría de los eventos que van encima de otro: unos 14 % del día, entre 10 y 40 px.
     final sangria = anchoDia <= 0 ? 0.14 : (anchoDia * 0.14).clamp(10.0, 40.0) / anchoDia;
     final bloques = colocar(ocurrencias, dia, sangria: sangria);
@@ -452,13 +476,14 @@ class _ColumnaDia extends ConsumerWidget {
           for (final r in recordatorios)
             Positioned(
               top: minutosDelDia(r.dueAt!) * altoHora / 60,
-              left: 0,
-              right: 2,
-              height: 22,
+              left: holgado ? 3 : 0,
+              right: holgado ? 6 : 2,
+              height: holgado ? 24 : 22,
               child: Container(
+                padding: EdgeInsets.symmetric(horizontal: holgado ? 4 : 0),
                 decoration: BoxDecoration(
                   color: Color.alphaBlend(colorDe(r).withValues(alpha: oscuro ? 0.16 : 0.12), p.fondo),
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(holgado ? 6 : 5),
                   border: Border.all(color: p.fondo, width: 1),
                 ),
                 child: ChipRecordatorio(
@@ -469,22 +494,20 @@ class _ColumnaDia extends ConsumerWidget {
                 ),
               ),
             ),
-          if (esHoy)
+          if (hoyVisible)
             Positioned(
-              top: minutosDelDia(ahora) * altoHora / 60 - 1,
-              left: -4,
+              top: minutosDelDia(ahora) * altoHora / 60 - (esHoy ? 1 : 0.5),
+              left: 0,
               right: 0,
               child: IgnorePointer(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(color: rojo, shape: BoxShape.circle),
-                    ),
-                    Expanded(child: Container(height: 2, color: rojo)),
-                  ],
-                ),
+                child: esHoy
+                    ? Row(
+                        children: [
+                          Container(width: 2, height: 10, color: p.texto, margin: const EdgeInsets.only(top: 0)),
+                          Expanded(child: Container(height: 2, color: p.texto)),
+                        ],
+                      )
+                    : Container(height: 1, color: p.texto.withValues(alpha: 0.22)),
               ),
             ),
         ],
@@ -627,10 +650,12 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
     final corto = alto < 34;
     final instante = o.inicio == o.fin; // entregas: solo una hora
     final hora = instante ? horaTexto(o.inicio!) : rangoHoras(o);
-    final estiloTitulo = Tipo.secundario.copyWith(color: t.titulo, fontWeight: FontWeight.w600, fontSize: 12.5, height: 1.25);
-    final estiloDetalle = Tipo.secundario.copyWith(color: t.detalle, fontSize: 11.5, height: 1.3);
+    final holgado = MediaQuery.sizeOf(context).width >= 600;
+    final estiloTitulo = Tipo.secundario.copyWith(
+        color: t.titulo, fontWeight: FontWeight.w600, fontSize: holgado ? 13 : 12.5, height: 1.25);
+    final estiloDetalle = Tipo.secundario.copyWith(color: t.detalle, fontSize: holgado ? 12 : 11.5, height: 1.35);
     final estrecho = widget.ancho < 64;
-    final lineasTitulo = ((alto - 8 - (estrecho ? 0 : 15)) / 15.6).floor().clamp(1, 6);
+    final lineasTitulo = ((alto - (holgado ? 14 : 8) - (estrecho ? 0 : 16)) / 16.3).floor().clamp(1, 6);
 
     final texto = corto
         ? Text.rich(
@@ -662,11 +687,14 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
           );
 
     final cuerpo = Container(
-      margin: const EdgeInsets.only(right: 2, bottom: 1),
+      // Con aire entre eventos y entre días, como Notion Calendar.
+      margin: holgado
+          ? const EdgeInsets.only(left: 3, right: 6, top: 1.5, bottom: 2.5)
+          : const EdgeInsets.only(left: 1, right: 3, top: 1, bottom: 1),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: t.fondo,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(holgado ? 6 : 4),
         // Encima de otro evento: un filo del color del fondo los separa (como en Notion Calendar).
         border: widget.encima ? Border.all(color: p.fondo, width: 1.5) : null,
         boxShadow: _activo
@@ -681,7 +709,9 @@ class _BloqueEventoState extends ConsumerState<BloqueEvento> {
           Container(width: 3, color: t.barra),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(6, corto ? 1 : 4, 4, 2),
+              padding: holgado
+                  ? EdgeInsets.fromLTRB(8, corto ? 2 : 6, 6, 4)
+                  : EdgeInsets.fromLTRB(6, corto ? 1 : 4, 4, 2),
               child: SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: texto),
             ),
           ),

@@ -94,9 +94,9 @@ void main() {
     final n = await abrir(tester);
     final antes = await evento(tester, n, 'Dentista');
     final rejilla = tester.getSize(find.byType(VistaRejilla));
-    final anchoDia = (rejilla.width - 52) / 7;
+    final anchoDia = (rejilla.width - 68) / 7;
     await tester.drag(find.descendant(of: find.byType(VistaRejilla), matching: find.text('Dentista')),
-        Offset(anchoDia, 52), kind: PointerDeviceKind.mouse);
+        Offset(anchoDia, 64), kind: PointerDeviceKind.mouse);
     await asentar(tester);
     final despues = await evento(tester, n, 'Dentista');
     expect(despues.startAt!.difference(antes.startAt!), const Duration(days: 1, hours: 1));
@@ -107,7 +107,7 @@ void main() {
     final n = await abrir(tester);
     final antes = await evento(tester, n, 'Dentista');
     final bloque = tester.getRect(find.ancestor(of: find.text('Dentista'), matching: find.byType(BloqueEvento)));
-    await tester.dragFrom(Offset(bloque.center.dx, bloque.bottom - 1), const Offset(0, 26), kind: PointerDeviceKind.mouse);
+    await tester.dragFrom(Offset(bloque.center.dx, bloque.bottom - 1), const Offset(0, 32), kind: PointerDeviceKind.mouse);
     await asentar(tester);
     final despues = await evento(tester, n, 'Dentista');
     expect(despues.startAt, antes.startAt);
